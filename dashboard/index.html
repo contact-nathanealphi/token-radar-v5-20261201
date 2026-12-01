@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar — pre-token protocols ranked by implied launch value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="page">
+<header class="top">
+<div>
+<h1><span class="mark" aria-hidden="true"></span>Token Radar</h1>
+<p class="sub">Protocols that record no token yet, ranked by implied value = value if a token launches × launch odds within two years. Every term fitted on this snapshot and tested blind twice.</p>
+</div>
+<div class="topmeta" id="topmeta">DefiLlama snapshot</div>
+</header>
+<section class="kpis" id="kpis" aria-label="Headline checks"></section>
+<p class="formula" id="formula"></p>
+<section class="panel" aria-label="Protocol accounting">
+<div class="panelhead"><h2>Protocol ledger <code>ledgerOf()</code></h2><span id="ledgersub"></span></div>
+<div class="ledgerbar" id="ledgerbar"></div>
+<div class="legend" id="ledgerlegend"></div>
+<div class="checks" id="checks"></div>
+</section>
+<section class="panel" aria-label="Out-of-sample evidence">
+<div class="panelhead"><h2>Out-of-sample evidence <code>valueLadder()</code> <code>oddsLadder()</code></h2><span>a term is kept only if both blind tests improve</span></div>
+<div class="evidence">
+<div>
+<h3 id="ev-value-title">Value if a token launches — typical miss</h3>
+<table class="mini" id="ev-value"></table>
+<p class="note" id="ev-value-note"></p>
+</div>
+<div>
+<h3 id="ev-odds-title">Token odds — Brier score</h3>
+<table class="mini" id="ev-odds"></table>
+<p class="note" id="ev-odds-note"></p>
+</div>
+<div>
+<h3>Is the printed range honest?</h3>
+<table class="mini" id="ev-range"></table>
+<p class="note" id="ev-range-note"></p>
+<h3 class="mt">The record behind the odds</h3>
+<table class="mini" id="ev-bands"></table>
+</div>
+</div>
+<p class="reading" id="reading"></p>
+</section>
+<div class="tabs" role="tablist">
+<button id="tab-ranked" class="tab active" type="button">No token yet <span id="tab-ranked-n"></span></button>
+<button id="tab-live" class="tab" type="button">Token trades <span id="tab-live-n"></span></button>
+</div>
+<section class="controls" id="controls" aria-label="Board controls">
+<div class="chiprow" id="verdictchips"></div>
+<div class="chiprow" id="tierchips"></div>
+<label>Ticket
+<select id="ticket"><option value="1000">$1k</option><option value="5000" selected>$5k</option><option value="25000">$25k</option></select>
+</label>
+<label>Drop share
+<select id="drop"><option value="0.035">3.5%</option><option value="0.07" selected>7%</option><option value="0.14">14%</option></select>
+</label>
+<label>Horizon
+<select id="horizon"><option value="4">4 wk</option><option value="12" selected>12 wk</option><option value="26">26 wk</option><option value="52">52 wk</option></select>
+</label>
+<label>Sort
+<select id="sort">
+<option value="rank" selected>Rank</option>
+<option value="implied">Implied value</option>
+<option value="tvl">TVL</option>
+<option value="odds">Launch odds</option>
+<option value="netph">Net per hour</option>
+<option value="age">No-token age</option>
+</select>
+</label>
+<input id="search" type="search" placeholder="Search name, chain" aria-label="Search">
+<select id="category" aria-label="Category"></select>
+<select id="chain" aria-label="Chain"></select>
+<button id="reset" type="button">Reset</button>
+<button id="csv" type="button">CSV</button>
+<button id="json" type="button">JSON</button>
+</section>
+<p class="countline" id="countline"></p>
+<section class="boardwrap" id="boardwrap" aria-label="Ranked board">
+<table class="board">
+<thead><tr>
+<th class="num"># · Range</th><th>Protocol</th><th class="num">TVL</th><th class="num">7D</th>
+<th class="num">No token</th><th>Odds · 2 yr</th><th class="num">If it launches</th>
+<th>Implied value · P25–P75</th><th>Verdict · net of fees</th><th class="num">Net / hour</th><th>Farm plan</th>
+</tr></thead>
+<tbody id="boardbody"></tbody>
+</table>
+</section>
+<section class="panel" id="livewrap" hidden aria-label="Protocols whose token already trades">
+<div class="panelhead"><h2>Token trades — priced comparables, set aside</h2><span id="livesub"></span></div>
+<table class="board">
+<thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Cap / TVL</th><th class="num">7D</th></tr></thead>
+<tbody id="livebody"></tbody>
+</table>
+</section>
+<section class="panel detail" id="detail" aria-label="Protocol detail">
+<div class="panelhead"><h2 id="detail-title">Protocol detail</h2><span>click any board row</span></div>
+<div id="detail-body"><p class="note">Pick a row above: its farm plan, economics, odds and interval open here.</p></div>
+</section>
+<footer id="foot"></footer>
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
