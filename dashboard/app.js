@@ -333,7 +333,7 @@ function farmPlan(p, implied, scen) {
  const steps = raw.map((s, i) => {
   const costPart = s.gasActions > 0 ? ' Cost: about ' + money0(s.gasActions * gas) + ' of gas.' : ' Cost: no gas.';
   const timePart = s.minutes >= 60 ? ' Time: about ' + (s.minutes / 60).toFixed(1) + ' hours spread over the horizon.' : ' Time: ' + s.minutes + ' minutes.';
-  const base = i === 5 ? s.text + ' Break-even: this plan costs ' + money0(costUsd) + ' all-in (' + money0(gasUsd) + ' gas + ' + hours + ' hours at $25), so the slice must clear ' + money0(costUsd) + ' — a ' + (breakEvenShare * 100).toFixed(breakEvenShare * 100 < 0.01 ? 4 : 2) + '% drop share at this ticket.' : s.text;
+  const base = i === 5 ? s.text + ' Break-even: this plan costs ' + money0(costUsd) + ' all-in (' + money0(gasUsd) + ' gas + ' + hours + ' hours at $25), so the slice must clear ' + money0(costUsd) + ' — a ' + (breakEvenShare * 100).toFixed(breakEvenShare * 100 < 0.01 ? 4 : 2) + '% drop share at this ticket' + (breakEvenShare > 1 ? ', more than the whole pool: this ticket cannot break even here' : '') + '.' : s.text;
   return base + costPart + timePart;
  });
  return { family, label: FARM_LABEL[family], steps, hours, gas_usd: gasUsd, cost_usd: costUsd, slice_usd: round2(slice), net_usd: netUsd, net_per_hour: netPerHour, break_even_share: round4(breakEvenShare), verdict };
@@ -443,12 +443,12 @@ function renderKpis() {
  const v = M.value, o = M.odds, rg = M.range, t = totals();
  const bestName = (M.rows.find((r) => r.slug === t.bestSlug) || {}).name || t.bestSlug;
  $('kpis').innerHTML = [
-  ['Out-of-sample miss, walk-forward', '×' + v.wf_miss.toFixed(2) + ' <small>vs ×' + v.flat_wf_miss.toFixed(2) + ' flat</small>', 'left-out ×' + v.loo_miss.toFixed(2) + ' vs ×' + v.flat_loo_miss.toFixed(2) + ' · ' + v.fit_n + ' tokens'],
-  ['Is the printed range honest?', Math.round(rg.loo_p25_p75 * 100) + '% · ' + Math.round(rg.wf_p25_p75 * 100) + '%', 'of real caps in P25–P75 (stated 50%) · P10–P90 ' + Math.round(rg.loo_p10_p90 * 100) + '%/' + Math.round(rg.wf_p10_p90 * 100) + '%'],
-  ['Token odds vs base rate, Brier', o.tenfold_brier.toFixed(3) + ' <small>vs ' + o.base_tenfold_brier.toFixed(3) + '</small>', 'walk-forward ' + o.wf_brier.toFixed(3) + ' vs ' + o.base_wf_brier.toFixed(3) + ' · AUC ' + o.auc.toFixed(2)],
-  ['Terms that survived both tests', v.terms.length + ' of 6 <small>· odds ' + o.terms.length + ' of 6</small>', 'value: ' + (v.terms.join(', ') || 'none') + ' · odds: ' + o.terms.join(', ')],
-  ['Worth farming, this scenario', t.farm + ' of ' + M.rows.length, 'net beats $25/h · ' + t.marginal + ' marginal · best ' + bestName + ' +' + fmtUsd(t.best) + '/h'],
-  ['Watchlist ranked', R.watchlist.length + ' / ' + R.watchlist.length, 'plus ' + M.rows.filter((r) => r.tier === 'early').length + ' early below the floor, ' + M.rows.filter((r) => r.tier === 'offlist').length + ' off-list'],
+  ['OOS miss · walk-forward', '×' + v.wf_miss.toFixed(2) + ' <small>vs ×' + v.flat_wf_miss.toFixed(2) + ' flat</small>', 'left-out ×' + v.loo_miss.toFixed(2) + ' vs ×' + v.flat_loo_miss.toFixed(2) + ' · ' + v.fit_n + ' tokens'],
+  ['Range honesty · real caps', Math.round(rg.loo_p25_p75 * 100) + '% · ' + Math.round(rg.wf_p25_p75 * 100) + '%', 'in P25–P75 (stated 50%) · P10–P90 ' + Math.round(rg.loo_p10_p90 * 100) + '%/' + Math.round(rg.wf_p10_p90 * 100) + '%'],
+  ['Odds Brier vs base rate', o.tenfold_brier.toFixed(3) + ' <small>vs ' + o.base_tenfold_brier.toFixed(3) + '</small>', 'walk-fwd ' + o.wf_brier.toFixed(3) + ' vs ' + o.base_wf_brier.toFixed(3) + ' · AUC ' + o.auc.toFixed(2)],
+  ['Terms survived both tests', v.terms.length + ' of 6 <small>· odds ' + o.terms.length + ' of 6</small>', 'value ' + (v.terms.join(', ') || 'none') + ' · odds ' + o.terms.join(', ')],
+  ['Worth farming', t.farm + ' of ' + M.rows.length, 'beats $25/h · ' + t.marginal + ' marginal · best ' + bestName + ' +' + fmtUsd(t.best) + '/h'],
+  ['Watchlist ranked', R.watchlist.length + ' / ' + R.watchlist.length, '' + M.rows.filter((r) => r.tier === 'early').length + ' early below floor · ' + M.rows.filter((r) => r.tier === 'offlist').length + ' off-list'],
  ].map(([l, val, sub]) => '<div class="kpi"><div class="klabel">' + l + '</div><div class="kval">' + val + '</div><div class="ksub">' + sub + '</div></div>').join('');
  const slope = M.value.terms.includes('size') ? M.value.beta[M.value.terms.indexOf('size') + 1] : 0;
  $('formula').innerHTML = '<b>Implied value = launch value × launch odds.</b> Launch value: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL × (TVL/$100M)<sup>' + slope.toFixed(2) + '</sup>, fitted on ' + M.value.fit_n + ' tokens that trade. Launch odds: share of peers recording a token within 2 years, given none so far (' + M.odds.peers_with_token + ' of ' + M.odds.peers_n + ' dated peers record one). Slope below 1: a dollar in a big pool buys a thinner slice — the best farms are small.';
@@ -465,13 +465,13 @@ function renderLedger() {
  const watchOk = R.watchlist.every((w) => M.rows.some((r) => r.slug === w));
  const bandsOk = M.rows.every((r, i) => { const e = R.rows[i]; return e && r.slug === e.slug && r.p25 === e.p25 && r.p75 === e.p75 && r.rank_lo === e.rank_lo && r.rank_hi === e.rank_hi; });
  const checks = [
-  ['this table = board.json: ' + recomputed + ' of ' + R.rows.length + ' rows recomputed here', recomputed === R.rows.length],
-  ['ranks 1–' + M.rows.length + ' in order, values never rise', ranksOk],
-  ['totals equal: ' + fmtUsd(R.totals.implied_usd) + ' implied', totalsOk],
+  ['table = board.json · ' + recomputed + '/' + R.rows.length + ' recomputed', recomputed === R.rows.length],
+  ['ranks 1–' + M.rows.length + ' · values never rise', ranksOk],
+  ['totals ' + fmtUsd(R.totals.implied_usd) + ' implied', totalsOk],
   ['checksum ' + M.checksum + ' = main.ts', checksumOk],
-  ['watchlist ' + R.watchlist.length + ' of ' + R.watchlist.length + ' ranked', watchOk],
-  ['ledger ' + total + ' of ' + R.protocols.length + ' protocols', total === R.protocols.length],
-  ['intervals & rank ranges match main.ts', bandsOk],
+  ['watchlist ' + R.watchlist.length + '/' + R.watchlist.length + ' ranked', watchOk],
+  ['ledger ' + total + '/' + R.protocols.length, total === R.protocols.length],
+  ['intervals match main.ts', bandsOk],
  ];
  $('checks').innerHTML = checks.map(([t, ok]) => '<span class="check' + (ok ? '' : ' bad') + '">' + (ok ? '✓ ' : '✗ ') + esc(t) + '</span>').join('');
 }
@@ -481,29 +481,34 @@ function ladderTable(rows, fmt) {
 }
 function scatterSvg() {
  const fit = M.value.fit;
- const W = 280, H = 64, pad = 5;
+ const W = 320, H = 58, padL = 30, padR = 6, padT = 4, padB = 14;
  const xs = fit.map((p) => Math.log10(p.tvl_usd)), ys = fit.map((p) => Math.log10(p.mcap_usd / p.tvl_usd));
- const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
- const X = (v) => pad + (v - x0) / (x1 - x0) * (W - 2 * pad), Y = (v) => H - pad - (v - y0) / (y1 - y0) * (H - 2 * pad);
+ const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs)), y0 = Math.floor(Math.min(...ys)), y1 = Math.ceil(Math.max(...ys));
+ const X = (v) => padL + (v - x0) / (x1 - x0) * (W - padL - padR), Y = (v) => H - padB - (v - y0) / (y1 - y0) * (H - padT - padB);
  const pts = fit.map((p, i) => '<circle cx="' + X(xs[i]).toFixed(1) + '" cy="' + Y(ys[i]).toFixed(1) + '" r="1.6" fill="#60a5fa" opacity="0.55"/>').join('');
  const slope = M.value.terms.includes('size') ? M.value.beta[M.value.terms.indexOf('size') + 1] : 1;
  const multAt = (tvl) => (M.value.value_at_100m / 1e8) * Math.pow(tvl / 1e8, slope - 1);
- const line = '<line x1="' + X(x0) + '" y1="' + Y(Math.log10(multAt(Math.pow(10, x0)))) + '" x2="' + X(x1) + '" y2="' + Y(Math.log10(multAt(Math.pow(10, x1)))) + '" stroke="#ffb02e" stroke-width="1.6"/>';
- return '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Market cap over TVL against TVL for priced comparables">' + pts + line + '</svg><p class="note">Cap/TVL against TVL, ' + fit.length + ' priced comparables; the amber line is the fitted size curve. Bigger pools price thinner.</p>';
+ const yAt = (x) => Math.max(y0, Math.min(y1, Math.log10(multAt(Math.pow(10, x)))));
+ const line = '<line x1="' + X(x0).toFixed(1) + '" y1="' + Y(yAt(x0)).toFixed(1) + '" x2="' + X(x1).toFixed(1) + '" y2="' + Y(yAt(x1)).toFixed(1) + '" stroke="#ffb02e" stroke-width="1.6"/>';
+ let ticks = '';
+ for (let x = x0; x <= x1; x++) ticks += '<text x="' + X(x).toFixed(1) + '" y="' + (H - 3) + '" fill="#64769c" font-size="8" text-anchor="middle">$' + (x >= 9 ? Math.pow(10, x - 9) + 'B' : Math.pow(10, x - 6) + 'M') + '</text>';
+ for (let y = y0; y <= y1; y++) ticks += '<text x="' + (padL - 3) + '" y="' + (Y(y) + 2.5).toFixed(1) + '" fill="#64769c" font-size="8" text-anchor="end">' + (y >= 0 ? Math.pow(10, y) + '×' : '0.' + '0'.repeat(-y - 1) + '1×') + '</text>';
+ return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Market cap over TVL against TVL for priced comparables">' + pts + line + ticks + '</svg><p class="note">Cap/TVL vs TVL, ' + fit.length + ' priced comparables; amber = fitted size curve. Bigger pools price thinner.</p>';
 }
 function renderEvidence() {
  $('ev-value-title').textContent = 'Value if a token launches — typical miss, ' + M.value.fit_n + ' traded tokens';
  $('ev-value').innerHTML = ladderTable(M.value.ladder, (v) => '×' + v.toFixed(2));
- $('ev-value-note').textContent = 'Fitted: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL, R² ' + M.value.r_squared.toFixed(3) + ' — the curve explains little; the median miss is ×' + M.value.loo_miss.toFixed(2) + '. Flat multiple ' + M.value.flat_multiple.toFixed(3) + '× TVL.';
+ $('ev-value-note').textContent = 'Fitted ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL, R² ' + M.value.r_squared.toFixed(3) + ' — median miss ×' + M.value.loo_miss.toFixed(2) + '; flat ' + M.value.flat_multiple.toFixed(3) + '× TVL.';
  $('ev-odds-title').textContent = 'Token odds — Brier score (share called right), ' + M.odds.peers_n + ' peers';
  $('ev-odds').innerHTML = ladderTable(M.odds.ladder, (v) => v.toFixed(3));
- $('ev-odds-note').textContent = 'AUC ' + M.odds.auc.toFixed(3) + ', accuracy ' + fmtPct(M.odds.accuracy) + ', calibration gap ' + M.odds.mean_abs_gap.toFixed(3) + '. Odds are the peers\' record, not a forecast.';
+ $('ev-odds-note').textContent = 'AUC ' + M.odds.auc.toFixed(3) + ' · accuracy ' + fmtPct(M.odds.accuracy) + ' · calibration gap ' + M.odds.mean_abs_gap.toFixed(3) + '.';
  $('ev-range').innerHTML = '<tr><th>Share of real caps</th><th>Left out</th><th>Walk-fwd</th></tr>' +
   '<tr><td>inside P25–P75, stated 50%</td><td>' + fmtPct(M.range.loo_p25_p75) + '</td><td>' + fmtPct(M.range.wf_p25_p75) + '</td></tr>' +
   '<tr><td>inside P10–P90, stated 80%</td><td>' + fmtPct(M.range.loo_p10_p90) + '</td><td>' + fmtPct(M.range.wf_p10_p90) + '</td></tr>' +
   '<tr><td>within ×3 of the model</td><td>' + fmtPct(M.range.loo_within_x3) + '</td><td>' + fmtPct(M.range.wf_within_x3) + '</td></tr>';
- $('ev-range-note').textContent = 'Value bands: 200 refits + leave-one-out residuals. Rank range: P10–P90 rank across refits.';
- $('ev-bands').innerHTML = '<tr><th>Years listed</th><th>Peers</th><th>Record a token</th></tr>' + M.odds.age_bands.map((b) => '<tr><td>' + b.label + '</td><td>' + b.peers + '</td><td>' + fmtPct(b.share) + '</td></tr>').join('') + '<tr><td colspan="3">' + scatterSvg() + '</td></tr>';
+ $('ev-range-note').textContent = 'Bands: 200 refits + LOO residuals; rank range P10–P90.';
+ $('ev-bands').innerHTML = '<tr><th>Years listed</th><th>Peers</th><th>Record a token</th></tr>' + M.odds.age_bands.map((b) => '<tr><td>' + b.label + '</td><td>' + b.peers + '</td><td>' + fmtPct(b.share) + '</td></tr>').join('');
+ $('ev-scatter').innerHTML = scatterSvg();
  const droppedValue = M.value.ladder.filter((r) => !r.baseline && !r.kept).map((r) => r.term);
  $('reading').innerHTML = '<b>Reading it:</b> ' + (droppedValue.length ? esc(droppedValue.join(', ')) + ' fail both blind tests, so value leaves them out; they enter through the odds. ' : '') + 'The noise control fails, as it must. Change the snapshot and the ladders re-decide.';
 }
@@ -592,7 +597,7 @@ function selectRow(slug, scroll) {
   '<div><span>Your time</span><b>' + farm.hours + ' h × $25 = ' + fmtUsd(farm.hours * 25) + '</b></div>' +
   '<div><span>Net of fees</span><b>' + fmtSigned(farm.net_usd) + ' · ' + fmtSigned(farm.net_per_hour) + '/h</b></div>' +
   '<div><span>All-in cost (gas + time)</span><b>' + fmtUsd(farm.cost_usd) + '</b></div>' +
-  '<div><span>Break-even drop share</span><b>' + (farm.break_even_share * 100).toFixed(farm.break_even_share * 100 < 0.01 ? 4 : 2) + '%</b></div>' +
+  '<div><span>Break-even drop share</span><b>' + (farm.break_even_share * 100).toFixed(farm.break_even_share * 100 < 0.01 ? 4 : 2) + '%' + (farm.break_even_share > 1 ? ' — cannot break even' : '') + '</b></div>' +
   '</div></div><div><h3>Farm plan — ' + farm.steps.length + ' steps · ' + esc(farm.label) + '</h3><ol class="steps">' +
   farm.steps.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol></div></div>';
  document.querySelectorAll('#boardbody tr').forEach((tr) => tr.classList.toggle('sel', tr.dataset.slug === slug));

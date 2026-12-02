@@ -18,13 +18,13 @@
 <section class="kpis" id="kpis" aria-label="Headline checks"></section>
 <p class="formula" id="formula"></p>
 <section class="panel" aria-label="Protocol accounting">
-<div class="panelhead"><h2>Protocol ledger <code>ledgerOf()</code></h2><span id="ledgersub"></span></div>
+<div class="panelhead"><h2>Protocol ledger</h2><span id="ledgersub"></span></div>
 <div class="ledgerbar" id="ledgerbar"></div>
 <div class="legend" id="ledgerlegend"></div>
 <div class="checks" id="checks"></div>
 </section>
 <section class="panel" aria-label="Out-of-sample evidence">
-<div class="panelhead"><h2>Out-of-sample evidence <code>valueLadder()</code> <code>oddsLadder()</code></h2><span>a term is kept only if both blind tests improve</span></div>
+<div class="panelhead"><h2>Out-of-sample evidence</h2><span>a term is kept only if both blind tests improve</span></div>
 <div class="evidence">
 <div>
 <h3 id="ev-value-title">Value if a token launches — typical miss</h3>
@@ -35,13 +35,14 @@
 <h3 id="ev-odds-title">Token odds — Brier score</h3>
 <table class="mini" id="ev-odds"></table>
 <p class="note" id="ev-odds-note"></p>
+<h3 class="mt">The record behind the odds</h3>
+<table class="mini" id="ev-bands"></table>
 </div>
 <div>
 <h3>Is the printed range honest?</h3>
 <table class="mini" id="ev-range"></table>
 <p class="note" id="ev-range-note"></p>
-<h3 class="mt">The record behind the odds</h3>
-<table class="mini" id="ev-bands"></table>
+<div id="ev-scatter"></div>
 </div>
 </div>
 <p class="reading" id="reading"></p>

@@ -799,7 +799,7 @@ export function farmPlan(p: SnapshotProtocol, implied: number): FarmPlan {
     const costPart = s.gasActions > 0 ? ` Cost: about ${money(s.gasActions * gas)} of gas.` : ' Cost: no gas.';
     const timePart = s.minutes >= 60 ? ` Time: about ${(s.minutes / 60).toFixed(1)} hours spread over the horizon.` : ` Time: ${s.minutes} minutes.`;
     const base = i === 5
-      ? `${s.text} Break-even: this plan costs ${money(costUsd)} all-in (${money(gasUsd)} gas + ${hours} hours at $25), so the slice must clear ${money(costUsd)} — a ${(breakEvenShare * 100).toFixed(breakEvenShare * 100 < 0.01 ? 4 : 2)}% drop share at this ticket.`
+      ? `${s.text} Break-even: this plan costs ${money(costUsd)} all-in (${money(gasUsd)} gas + ${hours} hours at $25), so the slice must clear ${money(costUsd)} — a ${(breakEvenShare * 100).toFixed(breakEvenShare * 100 < 0.01 ? 4 : 2)}% drop share at this ticket${breakEvenShare > 1 ? ', more than the whole pool: this ticket cannot break even here' : ''}.`
       : s.text;
     return `${base}${costPart}${timePart}`;
   });
