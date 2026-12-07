@@ -1,4 +1,4 @@
-// Token Radar v6 ("ledger-ladder-6"): the entrypoint (Node 22, standard library only).
+// Token Radar v7 ("ledger-ladder-7"): the entrypoint (Node 22, standard library only).
 //
 // Reads the sealed snapshot, builds the radar (lib/model.ts: a value ladder and an odds
 // ladder, each term kept only if it passes two blind tests), writes the ranked board to
@@ -93,7 +93,8 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked, ledger ${ledgerTotal} of ${snapshot.protocols.length}\n` +
     `token radar: value terms kept [${radar.value.terms.join(', ')}] on ${radar.value.fit_n} priced comparables; LOO miss x${radar.value.loo_miss} vs flat x${radar.value.flat_loo_miss}; walk-forward x${radar.value.wf_miss} vs flat x${radar.value.flat_wf_miss}; R2 ${radar.value.r_squared}\n` +
-    `token radar: odds terms kept [${radar.odds.terms.join(', ')}] on ${radar.odds.peers_n} dated peers; ten-fold Brier ${radar.odds.tenfold_brier} vs base ${radar.odds.base_tenfold_brier}; walk-forward ${radar.odds.wf_brier} vs base ${radar.odds.base_wf_brier}; AUC ${radar.odds.auc}\n` +
+    `token radar: share terms kept [${radar.odds.terms.join(', ')}] on ${radar.odds.peers_n} peers; ten-fold Brier ${radar.odds.tenfold_brier} vs base ${radar.odds.base_tenfold_brier}; walk-forward ${radar.odds.wf_brier} vs base ${radar.odds.base_wf_brier}; AUC ${radar.odds.auc}\n` +
+    `token radar: board launch-odds terms [${radar.odds.board_terms.join(', ')}]; ten-fold Brier ${radar.odds.board_tenfold_brier}; walk-forward ${radar.odds.board_wf_brier}; AUC ${radar.odds.board_auc}\n` +
     `token radar: range honesty LOO P25-P75 ${radar.range.loo_p25_p75} P10-P90 ${radar.range.loo_p10_p90}; walk-forward P25-P75 ${radar.range.wf_p25_p75} P10-P90 ${radar.range.wf_p10_p90}\n` +
     `token radar: verdicts farm ${radar.totals.farm}, marginal ${radar.totals.marginal}, skip ${radar.totals.skip}; best ${radar.totals.best_slug} at $${radar.totals.best_net_per_hour}/h; board checksum ${radar.checksum}\n` +
     `token radar: integrity sha256 ${inputSha256.slice(0, 16)}...; wrote board.json, data.js, dashboard/, screenshots/ (${shots.length} images) and dossier.json to ${out}\n`,

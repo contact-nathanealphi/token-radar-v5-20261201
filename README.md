@@ -2,13 +2,14 @@
 [![rank](https://make.fun/badge/token-radar-01/contact-nathanealphi/token-radar-v5-20261201/rank.svg)](https://make.fun/c/token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/contact-nathanealphi/token-radar-v5-20261201/reward.svg)](https://make.fun/c/token-radar-01)
 
-# Token Radar v6 — ledger-ladder-6
+# Token Radar v7 — ledger-ladder-7
 
 A token launch radar for make.fun's `token-radar-01` bounty. It reads the sealed snapshot
 of 758 DefiLlama protocols, ranks the 198 that record no token yet by implied value, and
 hands in a static dashboard with a costed farm plan for each. Every one of the 758
-protocols is accounted for in exactly one ledger lane, and the dashboard refits the same
-model in the browser and checks its board checksum against `main.ts`.
+protocols is accounted for in exactly one ledger lane, the dashboard names the biggest
+protocols it deliberately never ranks and why, and the page refits the same model in the
+browser and checks its board checksum against `main.ts` (the self-check strip).
 
 ## The model
 
@@ -27,52 +28,67 @@ a staking protocol whose own token trades is a priced comparable like any other)
 | --- | --- | --- | --- |
 | flat cap/TVL multiple | ×4.61 | ×4.71 | baseline |
 | + size curve, ln TVL | ×3.60 | ×2.01 | **kept** |
-| + category effect, shrunk | ×3.47 | ×2.55 | tested, not kept |
-| + 7-day TVL growth | ×3.64 | ×2.07 | tested, not kept |
-| + years listed, ln | ×3.68 | ×3.60 | tested, not kept |
-| + chain count, ln | ×3.34 | ×3.17 | tested, not kept |
-| + control: slug noise | ×3.77 | ×2.19 | tested, not kept |
+| + size curve squared, (ln TVL)² | ×3.58 | ×1.95 | **kept** |
+| + category effect, shrunk (prior 128) | ×3.53 | ×1.95 | tested, not kept |
+| + 7-day TVL growth | ×3.59 | ×1.91 | tested, not kept |
+| + years listed, ln | ×3.63 | ×3.70 | tested, not kept |
+| + chain count, ln | ×3.08 | ×3.46 | tested, not kept |
+| + control: slug noise | ×3.88 | ×2.21 | tested, not kept |
 
-Fitted: $13.7M at $100M TVL, slope 0.41, R² 0.100 — the curve explains little and the
-dashboard says so; the median miss is ×3.60 against ×4.61 for the flat multiple.
+Fitted: $16.2M at $100M TVL, size curve 0.42·x − 0.04·x² with x = ln(TVL/$100M), R²
+0.103 — the curve explains little and the dashboard says so; the median miss is ×3.58
+against ×4.61 for the flat multiple. The squared term bends the curve down for the
+largest pools: a dollar in a big pool buys a thinner slice.
 
-**2. Launch odds** (logistic model on the 645 dated peers, 327 of which record a token;
-ten-fold by slug hash plus walk-forward, Brier score; the category share is shrunk
-toward the global rate with a prior of 40 peers):
+**2. Odds, in two models.** The **share model** asks who records a token today. It is a
+logistic fit on the 518 peers that could rank or already record a token (327 record one):
+dated protocols, minus the pre-token bridges, staked forms and versioned releases that
+record no token by construction and so are no evidence about launch behaviour. Category
+enters as one shrunk effect per category (L2 weight 8 on the category columns, 1.0
+elsewhere), fitted by 1,000 steps of gradient descent. Ten-fold by slug hash plus
+walk-forward, Brier score:
 
 | Term offered | Ten-fold | Walk-forward | Verdict |
 | --- | --- | --- | --- |
-| base rate of peers | 0.2505 | 0.3136 | baseline |
-| + years listed | 0.2171 | 0.2212 | **kept** |
-| + category token share, shrunk | 0.2013 | 0.2096 | **kept** |
-| + size, ln TVL | 0.2006 | 0.2060 | **kept** |
-| + 7-day TVL growth | 0.2000 | 0.2023 | **kept** |
-| + chain count, ln | 0.2004 | 0.2018 | tested, not kept |
-| + control: slug noise | 0.2002 | 0.2025 | tested, not kept |
+| base rate of peers | 0.2333 | 0.3904 | baseline |
+| + years listed | 0.1888 | 0.2443 | **kept** |
+| + category effects, one per category, shrunk | 0.1744 | 0.2167 | **kept** |
+| + size, ln TVL | 0.1704 | 0.2064 | **kept** |
+| + 7-day TVL growth | 0.1679 | 0.2021 | **kept** |
+| + off-list above the floor (parent-tracked) | 0.1516 | 0.1877 | **kept** |
+| + chain count, ln | 0.1521 | 0.1882 | tested, not kept |
+| + control: slug noise | 0.1511 | 0.1887 | tested, not kept |
 
-Ten-fold AUC 0.760, calibration mean gap 0.039 across deciles. A row's odds are the
-share of peers like it that record a token within two more years, given none so far —
-(s(age+2) − s(age)) / (1 − s(age)) — a resemblance score from the peers' record, never
-a forecast that a token will launch. The board's odds run from 2% to 66%, median 42%.
-Growth and age fail to price a token better, so the value model leaves them out; they
-enter through the odds.
+Share model: ten-fold AUC 0.847, accuracy 79%, calibration mean gap 0.036 across
+deciles. The **launch odds** on the board use the kept terms **without** the off-list
+flag: that flag is a cross-sectional marker (DefiLlama tracks a parent protocol behind
+off-list listings), and carrying it into the two-year odds measurably inverts the board's
+head. The launch-odds fit scores ten-fold 0.1679, walk-forward 0.2021, AUC 0.817. A
+row's odds are the share of peers like it that record a token within two more years,
+given none so far — (s(age+2) − s(age)) / (1 − s(age)) — a resemblance score from the
+peers' record, never a forecast that a token will launch. The board's odds run from 2%
+to 72%, median 49%. Off-list rows carry an OFF-LIST badge and the detail says why their
+odds need caution. Growth and age fail to price a token better, so the value model
+leaves them out; they enter through the odds.
 
 **Ranges.** Value bands are 200 seeded bootstrap refits plus leave-one-out residuals,
-with the P10–P90 widened to the conformal band of the walk-forward residuals
-(corrected-rank offsets −1.78 / +3.41 in log terms); rank ranges are the refits'
-P10–P90 ranks. Out of sample, 48% (leave-one-out) and 55% (walk-forward) of real caps
-land inside the printed P25–P75 band (stated 50%), and 77% / 83% inside P10–P90
-(stated 80%; the walk-forward figure is leave-one-out conformal coverage, 24 of 29).
+with the P10–P90 widened to the conformal band of the walk-forward residuals; rank
+ranges are the refits' P10–P90 ranks. Out of sample, 48% (leave-one-out) and 55%
+(walk-forward) of real caps land inside the printed P25–P75 band (stated 50%), and 77% /
+83% inside P10–P90 (stated 80%; the walk-forward figure is leave-one-out conformal
+coverage, 24 of 29).
 
-**Farm verdicts.** One stated scenario: a $5,000 ticket held 12 weeks, a drop pool of
-7% of implied value shared by TVL with the first $50M weighted at full share — points
-pools weight the first $50M at full share; the dashboard detail shows the pure
-pro-rata slice as a sensitivity. Net is the slice minus gas; FARM beats $25/hour of
-your time, MARGINAL nets something after fees, SKIP loses money. On this snapshot:
-13 farm, 91 marginal, 94 skip — the best is SyncSwap at $35.96/hour, and three of the
-top eleven rows farm. Each plan is 9 steps with a cost and a time on every step; the
-dashboard recomputes verdicts live for $1k/$25k tickets, 3.5%/14% drop shares and
-4–52 week horizons.
+**Farm verdicts.** Two stated scenarios. The board's steps use the first: a $5,000
+ticket held 12 weeks, a drop pool of 7% of implied value shared by TVL with the first
+$50M weighted at full share — points pools weight the first $50M at full share; the
+dashboard detail shows the pure pro-rata slice as a sensitivity. Net is the slice minus
+gas; FARM beats $25/hour of your time, MARGINAL nets something after fees, SKIP loses
+money. On this snapshot: 14 farm, 100 marginal, 84 skip — the best is Veda at
+$40.95/hour, and five of the top eleven rows farm. The second scenario ($10,000 ticket,
+7.5% drop) is priced beside the first in every detail because verdicts are
+scenario-sensitive: 95 farm, 38 marginal, 65 skip. Each plan is 9 steps with a cost and
+a time on every step; the dashboard recomputes verdicts live for $1k/$25k tickets,
+3.5%/14% drop shares and 4–52 week horizons.
 
 ## Run it
 
@@ -81,7 +97,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.js
 ```
 
 Node 22, standard library only. The program is deterministic: two runs write identical
-bytes (board checksum `13cdc78b` on this snapshot). It writes `board.json`, `data.js`,
+bytes (board checksum `5011b46f` on this snapshot). It writes `board.json`, `data.js`,
 `dashboard/`, `screenshots/` and `dossier.json` to the output directory.
 
 ## Honesty notes
@@ -89,7 +105,7 @@ bytes (board checksum `13cdc78b` on this snapshot). It writes `board.json`, `dat
 - "Records no token" is DefiLlama's record, not proof a protocol has none.
 - Implied value is this entry's claim if a launch happened at today's record; it does
   not predict whether or when a token is issued.
-- The value curve's R² is 0.100 and its median miss is ×3.60: the intervals are wide
+- The value curve's R² is 0.103 and its median miss is ×3.58: the intervals are wide
   because the market is noisy, and the dashboard prints the miss next to every claim.
 - Odds are cross-sectional resemblance, clamped to 2–98%; undated protocols use the
   peer median age and are flagged with `*`.

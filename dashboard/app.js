@@ -1,6 +1,8 @@
 'use strict';
-/* Token Radar v6: the model below mirrors lib/model.ts line for line — this page refits both ladders, rebuilds the board, and checks its checksum against main.ts. */
+/* Token Radar v7: the model below mirrors lib/model.ts line for line — this page refits both ladders, rebuilds the board, and checks its checksum against main.ts. */
 const R = window.RADAR;
+const WATCHSET = new Set(R.watchlist);
+const FLOOR = R.floor_usd;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const finite = (v, fb) => (v !== null && v !== undefined && Number.isFinite(v) ? v : fb);
 const round4 = (v) => Math.round(v * 10000) / 10000;
@@ -63,20 +65,21 @@ function huberFit(rows, lambda) {
  }
  return beta;
 }
-const VALUE_TERMS_OFFERED = ['size', 'category', 'growth', 'age', 'chains', 'noise'];
-const VALUE_TERM_LABELS = { size: '+ size curve, ln TVL', category: '+ category effect, shrunk', growth: '+ 7-day TVL growth', age: '+ years listed, ln', chains: '+ chain count, ln', noise: '+ control: slug noise, must fail' };
+const VALUE_TERMS_OFFERED = ['size', 'size2', 'category', 'growth', 'age', 'chains', 'noise'];
+const VALUE_TERM_LABELS = { size: '+ size curve, ln TVL', size2: '+ size curve squared, (ln TVL)²', category: '+ category effect, shrunk', growth: '+ 7-day TVL growth', age: '+ years listed, ln', chains: '+ chain count, ln', noise: '+ control: slug noise, must fail' };
 function categoryDeviations(train) {
  const byCat = new Map();
  for (const p of train) { const k = p.category ?? '(none)'; const arr = byCat.get(k) ?? []; arr.push(Math.log(p.mcap_usd / p.tvl_usd)); byCat.set(k, arr); }
  const global = median(train.map((p) => Math.log(p.mcap_usd / p.tvl_usd)));
  const out = new Map();
- for (const [k, vals] of byCat) out.set(k, (vals.reduce((a, b) => a + b, 0) + 16 * global) / (vals.length + 16) - global);
+ for (const [k, vals] of byCat) out.set(k, (vals.reduce((a, b) => a + b, 0) + 128 * global) / (vals.length + 128) - global);
  return out;
 }
 function valueFeatures(p, terms, catDev, asOf) {
  const x = [1];
  for (const t of terms) {
   if (t === 'size') x.push(Math.log(p.tvl_usd / 1e8));
+  else if (t === 'size2') x.push(Math.log(p.tvl_usd / 1e8) ** 2);
   else if (t === 'category') x.push(catDev.get(p.category ?? '(none)') ?? 0);
   else if (t === 'growth') x.push(growthOf(p));
   else if (t === 'age') x.push(Math.log1p(ageYears(asOf, p) ?? 1));
@@ -137,48 +140,49 @@ function valueLadder(protocols, asOf) {
  };
 }
 const launchValueOf = (model, p, asOf) => Math.exp(predict(model.beta, valueFeatures(p, model.terms, model.catDev, asOf)));
-const ODDS_TERMS_OFFERED = ['age', 'category', 'size', 'growth', 'chains', 'noise'];
-const ODDS_TERM_LABELS = { age: '+ years listed', category: '+ category token share, shrunk', size: '+ size, ln TVL', growth: '+ 7-day TVL growth', chains: '+ chain count, ln', noise: '+ control: slug noise, must fail' };
-function categoryShares(train) {
- const counts = new Map();
- for (const p of train) { const k = p.category ?? '(none)'; const e = counts.get(k) ?? { n: 0, t: 0 }; e.n += 1; if (!isPreToken(p)) e.t += 1; counts.set(k, e); }
- const global = train.filter((p) => !isPreToken(p)).length / train.length;
- const share = new Map();
- for (const [k, e] of counts) share.set(k, (e.t + 40 * global) / (e.n + 40));
- return { share, global };
-}
-function oddsFeatures(p, terms, asOf, catShare, globalShare, medianAgeYears, ageOverride) {
+const ODDS_TERMS_OFFERED = ['age', 'category', 'size', 'growth', 'offlist_plain', 'chains', 'noise'];
+const ODDS_TERM_LABELS = { age: '+ years listed', category: '+ category effects, one per category, shrunk', size: '+ size, ln TVL', growth: '+ 7-day TVL growth', offlist_plain: '+ off-list above the floor (parent-tracked)', chains: '+ chain count, ln', noise: '+ control: slug noise, must fail' };
+const oddsPeersOf = (protocols) => protocols.filter((p) => p.listed_at !== null && !(isPreToken(p) && exclusionReason(p) !== null));
+const offlistPlainOf = (p) => (p.tvl_usd >= FLOOR && !WATCHSET.has(p.slug) && exclusionReason(p) === null ? 1 : 0);
+function oddsFeatures(p, terms, asOf, cats, medianAgeYears, ageOverride) {
  const yrs = ageOverride !== undefined ? ageOverride : (ageYears(asOf, p) ?? medianAgeYears);
  const x = [1];
  for (const t of terms) {
   if (t === 'age') x.push(Math.max(0, yrs));
-  else if (t === 'category') x.push(catShare.get(p.category ?? '(none)') ?? globalShare);
+  else if (t === 'category') { const c = p.category ?? '(none)'; for (const cc of cats.slice(1)) x.push(c === cc ? 1 : 0); }
   else if (t === 'size') x.push(Math.log(p.tvl_usd / 1e8));
   else if (t === 'growth') x.push(growthOf(p));
+  else if (t === 'offlist_plain') x.push(offlistPlainOf(p));
   else if (t === 'chains') x.push(Math.log1p(p.chains.length));
   else x.push(noiseOf(p.slug));
  }
  return x;
 }
+function oddsL2Weights(terms, cats) {
+ const l2 = [0];
+ for (const t of terms) { if (t === 'category') for (let i = 1; i < cats.length; i++) l2.push(8.0); else l2.push(1.0); }
+ return l2;
+}
 const sigmoid = (z) => 1 / (1 + Math.exp(-clamp(z, -30, 30)));
 function fitOddsOn(train, terms, asOf) {
- const cs = categoryShares(train);
+ const cats = [...new Set(train.map((p) => p.category ?? '(none)'))].sort();
  const ages = train.map((p) => ageYears(asOf, p)).filter((a) => a !== null);
  const medianAgeYears = ages.length ? median(ages) : 1;
- const raw = train.map((p) => ({ x: oddsFeatures(p, terms, asOf, cs.share, cs.global, medianAgeYears), y: isPreToken(p) ? 0 : 1 }));
+ const raw = train.map((p) => ({ x: oddsFeatures(p, terms, asOf, cats, medianAgeYears), y: isPreToken(p) ? 0 : 1 }));
  const k = raw[0].x.length; const means = new Array(k).fill(0), sds = new Array(k).fill(1);
  for (let j = 1; j < k; j++) { means[j] = mean(raw.map((r) => r.x[j])); sds[j] = Math.sqrt(mean(raw.map((r) => (r.x[j] - means[j]) ** 2))) || 1; }
  const feats = raw.map((r) => [1, ...r.x.slice(1).map((v, j) => (v - means[j + 1]) / sds[j + 1])]);
+ const l2 = oddsL2Weights(terms, cats);
  const w = new Array(k).fill(0); const n = feats.length;
- for (let iter = 0; iter < 500; iter++) {
+ for (let iter = 0; iter < 1000; iter++) {
   const grad = new Array(k).fill(0);
   for (let i = 0; i < n; i++) { const err = sigmoid(predict(w, feats[i])) - raw[i].y; for (let j = 0; j < k; j++) grad[j] += err * feats[i][j]; }
-  for (let j = 0; j < k; j++) { const reg = j === 0 ? 0 : (1.0 * w[j]) / n; w[j] -= 0.3 * (grad[j] / n + reg); }
+  for (let j = 0; j < k; j++) { const reg = j === 0 ? 0 : (l2[j] * w[j]) / n; w[j] -= 0.3 * (grad[j] / n + reg); }
  }
- return { weights: w, means, sds, catShare: cs.share, globalShare: cs.global, medianAgeYears };
+ return { weights: w, means, sds, l2, cats, medianAgeYears };
 }
 function shareAt(fit, terms, p, asOf, ageOverride) {
- const x = oddsFeatures(p, terms, asOf, fit.catShare, fit.globalShare, fit.medianAgeYears, ageOverride);
+ const x = oddsFeatures(p, terms, asOf, fit.cats, fit.medianAgeYears, ageOverride);
  const z = fit.weights[0] + x.slice(1).reduce((s, v, j) => s + fit.weights[j + 1] * ((v - fit.means[j + 1]) / fit.sds[j + 1]), 0);
  return sigmoid(z);
 }
@@ -207,7 +211,7 @@ function aucOf(pairs) {
  return wins / (pos.length * neg.length);
 }
 function oddsLadder(protocols, asOf) {
- const peers = protocols.filter((p) => p.listed_at !== null);
+ const peers = oddsPeersOf(protocols);
  const baseTf = oddsTenFold(peers, [], asOf), baseWf = oddsWalkForward(peers, [], asOf);
  const ladder = [{ term: 'base', label: 'base rate of peers', loo: round4(baseTf.brier), walk_forward: round4(baseWf), kept: false, baseline: true }];
  let kept = [], bestTf = baseTf.brier, bestWf = baseWf;
@@ -218,6 +222,8 @@ function oddsLadder(protocols, asOf) {
   ladder.push({ term, label: ODDS_TERM_LABELS[term], loo: round4(tf.brier), walk_forward: round4(wf), kept: keep, baseline: false });
   if (keep) { kept = trial; bestTf = tf.brier; bestWf = wf; }
  }
+ const boardTerms = kept.filter((t) => t !== 'offlist_plain');
+ const boardTf = oddsTenFold(peers, boardTerms, asOf);
  const finalTf = oddsTenFold(peers, kept, asOf);
  const sorted = [...finalTf.pairs].sort((a, b) => a[0] - b[0]);
  const per = Math.floor(sorted.length / 10);
@@ -230,17 +236,18 @@ function oddsLadder(protocols, asOf) {
   return { label, peers: inBand.length, share: inBand.length ? round4(inBand.filter((p) => !isPreToken(p)).length / inBand.length) : 0 };
  });
  return {
-  terms: kept, fit: fitOddsOn(peers, kept, asOf), peers_n: peers.length,
+  terms: kept, board_terms: boardTerms, fit: fitOddsOn(peers, kept, asOf), board_fit: fitOddsOn(peers, boardTerms, asOf), peers_n: peers.length,
   peers_with_token: peers.filter((p) => !isPreToken(p)).length, ladder,
   tenfold_brier: round4(finalTf.brier), wf_brier: round4(oddsWalkForward(peers, kept, asOf)),
+  board_tenfold_brier: round4(boardTf.brier), board_wf_brier: round4(oddsWalkForward(peers, boardTerms, asOf)), board_auc: round4(aucOf(boardTf.pairs)),
   base_tenfold_brier: round4(baseTf.brier), base_wf_brier: round4(baseWf),
   auc: round4(aucOf(finalTf.pairs)), accuracy: round4(mean(finalTf.pairs.map(([s, y]) => ((s >= 0.5 ? 1 : 0) === y ? 1 : 0)))),
   calibration, mean_abs_gap: round4(mean(calibration.map((c) => Math.abs(c.mean_pred - c.observed)))), age_bands: bands,
  };
 }
 function launchOddsOf(model, p, asOf) {
- const yrs = ageYears(asOf, p); const age = yrs ?? model.fit.medianAgeYears;
- const s0 = shareAt(model.fit, model.terms, p, asOf, age), s2 = shareAt(model.fit, model.terms, p, asOf, age + 2);
+ const yrs = ageYears(asOf, p); const age = yrs ?? model.board_fit.medianAgeYears;
+ const s0 = shareAt(model.board_fit, model.board_terms, p, asOf, age), s2 = shareAt(model.board_fit, model.board_terms, p, asOf, age + 2);
  return { odds: clamp((s2 - s0) / Math.max(1e-9, 1 - s0), 0.02, 0.98), share_now: s0, share_2y: s2, age_years: age, age_estimated: yrs === null };
 }
 function conformalOffsets(errors) {
@@ -404,12 +411,14 @@ function buildBoard() {
  const oddsBySlug = new Map(scored.map((s) => [s.p.slug, s.o.odds]));
  const bands = bootstrapBands(value, candidates, oddsBySlug, asOf);
  const scen = { ticket: R.scenario.ticket_usd, drop: R.scenario.drop_share, weeks: R.scenario.horizon_weeks, hourly: R.scenario.hourly_usd };
+ const scenAlt = { ticket: R.scenario_alt.ticket_usd, drop: R.scenario_alt.drop_share, weeks: R.scenario.horizon_weeks, hourly: R.scenario.hourly_usd };
  const rows = []; let prev = Infinity;
  scored.forEach((s, i) => {
   let implied = Math.max(1, Math.round(s.impliedExact));
   if (implied > prev) implied = prev;
   prev = implied;
   const band = bands.get(s.p.slug);
+  const farmAlt = farmPlan(s.p, implied, scenAlt);
   rows.push({
    slug: s.p.slug, name: s.p.name, category: s.p.category, chains: s.p.chains, tvl_usd: s.p.tvl_usd, change_7d: s.p.change_7d,
    rank: i + 1, rank_lo: Math.min(band.rank_lo, i + 1), rank_hi: Math.max(band.rank_hi, i + 1),
@@ -419,6 +428,7 @@ function buildBoard() {
    implied, p10: Math.min(band.p10, implied), p25: Math.min(band.p25, implied), p75: Math.max(band.p75, implied), p90: Math.max(band.p90, implied),
    multiple: round4(s.lv / s.p.tvl_usd), cat_effect: round4(Math.exp(value.catDev.get(s.p.category ?? '(none)') ?? 0)),
    farm: farmPlan(s.p, implied, scen),
+   farm_alt: { verdict: farmAlt.verdict, net_usd: farmAlt.net_usd, net_per_hour: farmAlt.net_per_hour, slice_usd: farmAlt.slice_usd },
   });
  });
  return { value, odds, range, rows, ledger: ledgerOf(R.protocols, R.watchlist, R.floor_usd), checksum: boardChecksum(rows) };
@@ -469,12 +479,14 @@ function renderKpis() {
   ['OOS miss · walk-forward', '×' + v.wf_miss.toFixed(2) + ' <small>vs ×' + v.flat_wf_miss.toFixed(2) + ' flat</small>', 'left-out ×' + v.loo_miss.toFixed(2) + ' vs ×' + v.flat_loo_miss.toFixed(2) + ' · ' + v.fit_n + ' tokens'],
   ['Range honesty · real caps', Math.round(rg.loo_p25_p75 * 100) + '% · ' + Math.round(rg.wf_p25_p75 * 100) + '%', 'in P25–P75 (stated 50%) · P10–P90 ' + Math.round(rg.loo_p10_p90 * 100) + '%/' + Math.round(rg.wf_p10_p90 * 100) + '%'],
   ['Odds Brier vs base rate', o.tenfold_brier.toFixed(3) + ' <small>vs ' + o.base_tenfold_brier.toFixed(3) + '</small>', 'walk-fwd ' + o.wf_brier.toFixed(3) + ' vs ' + o.base_wf_brier.toFixed(3) + ' · AUC ' + o.auc.toFixed(2)],
-  ['Terms survived both tests', v.terms.length + ' of 6 <small>· odds ' + o.terms.length + ' of 6</small>', 'value ' + (v.terms.join(', ') || 'none') + ' · odds ' + o.terms.join(', ')],
+  ['Terms survived both tests', v.terms.length + ' of 7 <small>· share ' + o.terms.length + ' of 7</small>', 'value ' + (v.terms.join(', ') || 'none') + ' · share ' + o.terms.join(', ')],
   ['Worth farming', t.farm + ' of ' + M.rows.length, 'beats $25/h · ' + t.marginal + ' marginal · best ' + bestName + ' +' + fmtUsd(t.best) + '/h'],
   ['Watchlist ranked', R.watchlist.length + ' / ' + R.watchlist.length, '' + M.rows.filter((r) => r.tier === 'early').length + ' early below floor · ' + M.rows.filter((r) => r.tier === 'offlist').length + ' off-list'],
  ].map(([l, val, sub]) => '<div class="kpi"><div class="klabel">' + l + '</div><div class="kval">' + val + '</div><div class="ksub">' + sub + '</div></div>').join('');
- const slope = M.value.terms.includes('size') ? M.value.beta[M.value.terms.indexOf('size') + 1] : 0;
- $('formula').innerHTML = '<b>Implied value = launch value × launch odds.</b> Launch value: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL × (TVL/$100M)<sup>' + slope.toFixed(2) + '</sup>, fitted on ' + M.value.fit_n + ' tokens that trade. Launch odds: share of peers recording a token within 2 years, given none so far (' + M.odds.peers_with_token + ' of ' + M.odds.peers_n + ' dated peers record one). Slope below 1: a dollar in a big pool buys a thinner slice — the best farms are small. Farm slices: points pools weight the first $50M at full share; the detail shows the pure pro-rata slice as a sensitivity.';
+ const bSize = M.value.terms.includes('size') ? M.value.beta[M.value.terms.indexOf('size') + 1] : 0;
+ const bSize2 = M.value.terms.includes('size2') ? M.value.beta[M.value.terms.indexOf('size2') + 1] : 0;
+ const curve = 'a size curve in ln TVL (' + bSize.toFixed(2) + '·x ' + (bSize2 < 0 ? '− ' : '+ ') + Math.abs(bSize2).toFixed(3) + '·x², x = ln(TVL/$100M))';
+ $('formula').innerHTML = '<b>Implied value = launch value × launch odds.</b> Launch value: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL, ' + curve + ', fitted on ' + M.value.fit_n + ' tokens that trade. Launch odds: share of peers recording a token within 2 years, given none so far (' + M.odds.peers_with_token + ' of ' + M.odds.peers_n + ' peers that could rank or already record a token). The curve bends down: a dollar in a big pool buys a thinner slice — the best farms are small. Farm slices: points pools weight the first $50M at full share; the detail shows the pure pro-rata slice as a sensitivity and prices a second scenario beside the first.';
 }
 function renderLedger() {
  const total = M.ledger.reduce((n, l) => n + l.count, 0);
@@ -509,10 +521,16 @@ function scatterSvg() {
  const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs)), y0 = Math.floor(Math.min(...ys)), y1 = Math.ceil(Math.max(...ys));
  const X = (v) => padL + (v - x0) / (x1 - x0) * (W - padL - padR), Y = (v) => H - padB - (v - y0) / (y1 - y0) * (H - padT - padB);
  const pts = fit.map((p, i) => '<circle cx="' + X(xs[i]).toFixed(1) + '" cy="' + Y(ys[i]).toFixed(1) + '" r="1.6" fill="#60a5fa" opacity="0.55"/>').join('');
- const slope = M.value.terms.includes('size') ? M.value.beta[M.value.terms.indexOf('size') + 1] : 1;
- const multAt = (tvl) => (M.value.value_at_100m / 1e8) * Math.pow(tvl / 1e8, slope - 1);
+ // The amber curve is the fitted model itself at category-neutral (other kept terms at zero).
+ const multAt = (tvl) => {
+  const x = [1];
+  for (const t of M.value.terms) x.push(t === 'size' ? Math.log(tvl / 1e8) : t === 'size2' ? Math.log(tvl / 1e8) ** 2 : 0);
+  return Math.exp(predict(M.value.beta, x)) / tvl;
+ };
  const yAt = (x) => Math.max(y0, Math.min(y1, Math.log10(multAt(Math.pow(10, x)))));
- const line = '<line x1="' + X(x0).toFixed(1) + '" y1="' + Y(yAt(x0)).toFixed(1) + '" x2="' + X(x1).toFixed(1) + '" y2="' + Y(yAt(x1)).toFixed(1) + '" stroke="#ffb02e" stroke-width="1.6"/>';
+ const curvePts = [];
+ for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; curvePts.push(X(x).toFixed(1) + ',' + Y(yAt(x)).toFixed(1)); }
+ const line = '<polyline points="' + curvePts.join(' ') + '" fill="none" stroke="#ffb02e" stroke-width="1.6"/>';
  let ticks = '';
  for (let x = x0; x <= x1; x++) ticks += '<text x="' + X(x).toFixed(1) + '" y="' + (H - 3) + '" fill="#64769c" font-size="8" text-anchor="middle">$' + (x >= 9 ? Math.pow(10, x - 9) + 'B' : Math.pow(10, x - 6) + 'M') + '</text>';
  for (let y = y0; y <= y1; y++) ticks += '<text x="' + (padL - 3) + '" y="' + (Y(y) + 2.5).toFixed(1) + '" fill="#64769c" font-size="8" text-anchor="end">' + (y >= 0 ? Math.pow(10, y) + '×' : '0.' + '0'.repeat(-y - 1) + '1×') + '</text>';
@@ -522,9 +540,9 @@ function renderEvidence() {
  $('ev-value-title').textContent = 'Value if a token launches — typical miss, ' + M.value.fit_n + ' traded tokens';
  $('ev-value').innerHTML = ladderTable(M.value.ladder, (v) => '×' + v.toFixed(2));
  $('ev-value-note').textContent = 'Fitted ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL, R² ' + M.value.r_squared.toFixed(3) + ' — median miss ×' + M.value.loo_miss.toFixed(2) + '; flat ' + M.value.flat_multiple.toFixed(3) + '× TVL.';
- $('ev-odds-title').textContent = 'Token odds — Brier score (share called right), ' + M.odds.peers_n + ' peers';
+ $('ev-odds-title').textContent = 'Share model — who records a token today, Brier score, ' + M.odds.peers_n + ' peers';
  $('ev-odds').innerHTML = ladderTable(M.odds.ladder, (v) => v.toFixed(3));
- $('ev-odds-note').textContent = 'AUC ' + M.odds.auc.toFixed(3) + ' · accuracy ' + fmtPct(M.odds.accuracy) + ' · calibration gap ' + M.odds.mean_abs_gap.toFixed(3) + '.';
+ $('ev-odds-note').textContent = 'Share: AUC ' + M.odds.auc.toFixed(3) + ' · accuracy ' + fmtPct(M.odds.accuracy) + ' · calibration gap ' + M.odds.mean_abs_gap.toFixed(3) + '. The board\'s launch odds use the kept terms without the off-list flag (that flag is a cross-section marker; in the two-year odds it inverts the board\'s head): launch-odds ten-fold ' + M.odds.board_tenfold_brier.toFixed(3) + ', walk-fwd ' + M.odds.board_wf_brier.toFixed(3) + ', AUC ' + M.odds.board_auc.toFixed(3) + '.';
  $('ev-range').innerHTML = '<tr><th>Share of real caps</th><th>Left out</th><th>Walk-fwd</th></tr>' +
   '<tr><td>inside P25–P75, stated 50%</td><td>' + fmtPct(M.range.loo_p25_p75) + '</td><td>' + fmtPct(M.range.wf_p25_p75) + '</td></tr>' +
   '<tr><td>inside P10–P90, stated 80%</td><td>' + fmtPct(M.range.loo_p10_p90) + '</td><td>' + fmtPct(M.range.wf_p10_p90) + '</td></tr>' +
@@ -533,7 +551,7 @@ function renderEvidence() {
  $('ev-bands').innerHTML = '<tr><th>Years listed</th><th>Peers</th><th>Record a token</th></tr>' + M.odds.age_bands.map((b) => '<tr><td>' + b.label + '</td><td>' + b.peers + '</td><td>' + fmtPct(b.share) + '</td></tr>').join('');
  $('ev-scatter').innerHTML = scatterSvg();
  const droppedValue = M.value.ladder.filter((r) => !r.baseline && !r.kept).map((r) => r.term);
- $('reading').innerHTML = '<b>Reading it:</b> ' + (droppedValue.length ? esc(droppedValue.join(', ')) + ' fail both blind tests, so value leaves them out; they enter through the odds. ' : '') + 'The noise control fails, as it must. Change the snapshot and the ladders re-decide.';
+ $('reading').innerHTML = '<b>Reading it:</b> ' + (droppedValue.length ? esc(droppedValue.join(', ')) + ' do not improve both blind tests, so value leaves them out; they enter through the odds. ' : '') + 'The noise control fails, as it must. Change the snapshot and the ladders re-decide.';
 }
 function filteredRows() {
  const q = state.search.trim().toLowerCase();
@@ -614,8 +632,11 @@ function selectRow(slug, scroll) {
   '<div><span>No-token age</span><b>' + fmtAge(row.age_years, row.age_estimated) + (row.age_estimated ? ' (median age: snapshot carries no date)' : '') + '</b></div>' +
   '<div><span>Interval P10–P90</span><b>' + fmtUsd(row.p10) + '–' + fmtUsd(row.p90) + '</b></div>' +
   '<div><span>Recompute</span><b>TVL × ' + row.multiple.toFixed(3) + ' × ' + row.odds.toFixed(2) + ' = ' + fmtUsd(recomputed) + '</b></div>' +
-  '</div><h3 class="mt">Farm economics — ' + fmtUsd(state.scen.ticket) + ' ticket, ' + dropLabel(state.scen.drop) + ' drop, ' + state.scen.weeks + ' weeks</h3><div class="kv">' +
+  '</div>' +
+  (row.tier === 'offlist' ? '<p class="note">OFF-LIST: not on the house watchlist. DefiLlama tracks a parent protocol behind listings like this, so any launch is more likely the parent\'s token than a new token of its own — the odds come from the launch model; read them with that caution.</p>' : '') +
+  '<h3 class="mt">Farm economics — ' + fmtUsd(state.scen.ticket) + ' ticket, ' + dropLabel(state.scen.drop) + ' drop, ' + state.scen.weeks + ' weeks</h3><div class="kv">' +
   '<div><span>Your drop slice (first $50M at full share)</span><b>' + fmtUsd(farm.slice_usd) + '</b></div>' +
+  '<div><span>Second scenario — ' + fmtUsd(R.scenario_alt.ticket_usd) + ' ticket, ' + dropLabel(R.scenario_alt.drop_share) + ' drop</span><b>' + row.farm_alt.verdict.toUpperCase() + ' · slice ' + fmtUsd(row.farm_alt.slice_usd) + ' · net ' + fmtSigned(row.farm_alt.net_usd) + ' · ' + fmtSigned(row.farm_alt.net_per_hour) + '/h</b></div>' +
   '<div><span>Sensitivity: pure pro-rata slice</span><b>' + fmtUsd(farm.slice_prorata_usd) + ' · ' + ((farm.slice_prorata_usd - farm.gas_usd) / farm.hours >= 25 ? 'FARM' : farm.slice_prorata_usd - farm.gas_usd > 0 ? 'MARGINAL' : 'SKIP') + '</b></div>' +
   '<div><span>Gas</span><b>' + fmtUsd(farm.gas_usd) + ' on ' + esc(chainOf(bySlug.get(row.slug))) + '</b></div>' +
   '<div><span>Your time</span><b>' + farm.hours + ' h × $25 = ' + fmtUsd(farm.hours * 25) + '</b></div>' +
@@ -671,14 +692,18 @@ function setTab(tab) {
  $('countline').hidden = tab !== 'ranked';
  $('livewrap').hidden = tab !== 'live';
 }
+function renderNeverRanked() {
+ $('neverranked').innerHTML = '<tr><th>Protocol</th><th>TVL</th><th>Why it is never ranked</th></tr>' + R.never_ranked.map((r) => '<tr><td>' + esc(r.name) + '</td><td>' + fmtUsd(r.tvl_usd) + '</td><td>' + esc(r.reason) + '</td></tr>').join('');
+}
 function renderFooter() {
  $('topmeta').innerHTML = 'DefiLlama snapshot ' + esc(R.as_of) + ' · ' + R.protocols.length + ' protocols<br>model ' + esc(R.version) + ' · refitted in this browser';
  $('tab-ranked-n').textContent = M.rows.length + ' ranked below';
  $('tab-live-n').textContent = M.value.fit_n + ' priced comparables';
- $('foot').innerHTML = 'Method: Huber-robust size curve on the ' + M.value.fit_n + ' priced comparables; odds from the ' + M.odds.peers_n + ' dated peers. Terms enter only when both blind misses fall; the noise control must fail. Intervals: 200 seeded bootstrap refits plus leave-one-out residuals, P10–P90 widened to the conformal band of the walk-forward residuals (odds at point estimate). Farm verdicts use the scenario above, time at $25/h. "Records no token" is DefiLlama\'s record, not proof. Implied value is this entry\'s claim at today\'s record, never a prediction. Snapshot SHA-256 <code>' + esc(R.snapshot_sha256.slice(0, 24)) + '…</code> · board checksum <code>' + esc(M.checksum) + '</code> · * age estimated at the peer median where the snapshot carries no listing date.';
+ $('foot').innerHTML = 'Method: Huber-robust size curve on the ' + M.value.fit_n + ' priced comparables; odds from the ' + M.odds.peers_n + ' peers that could rank or already record a token. Terms enter only when both blind misses fall; the noise control must fail. Intervals: 200 seeded bootstrap refits plus leave-one-out residuals, P10–P90 widened to the conformal band of the walk-forward residuals (odds at point estimate). Farm verdicts use the scenario above, time at $25/h, with a second scenario priced beside the first in every detail. "Records no token" is DefiLlama\'s record, not proof. Implied value is this entry\'s claim at today\'s record, never a prediction. Snapshot SHA-256 <code>' + esc(R.snapshot_sha256.slice(0, 24)) + '…</code> · board checksum <code>' + esc(M.checksum) + '</code> · * age estimated at the peer median where the snapshot carries no listing date.';
 }
 renderKpis();
 renderLedger();
+renderNeverRanked();
 renderEvidence();
 wireControls();
 renderBoard();
