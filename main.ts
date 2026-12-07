@@ -1,4 +1,4 @@
-// Token Radar v5 ("ledger-ladder-5"): the entrypoint (Node 22, standard library only).
+// Token Radar v6 ("ledger-ladder-6"): the entrypoint (Node 22, standard library only).
 //
 // Reads the sealed snapshot, builds the radar (lib/model.ts: a value ladder and an odds
 // ladder, each term kept only if it passes two blind tests), writes the ranked board to

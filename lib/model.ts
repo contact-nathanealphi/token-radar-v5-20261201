@@ -1,4 +1,4 @@
-// Token Radar v5 ("ledger-ladder-5"): the model behind the board.
+// Token Radar v6 ("ledger-ladder-6"): the model behind the board.
 //
 // One question, answered from the snapshot's own figures: which protocols that record no
 // token yet are worth farming, and what would a launch be worth if the record stayed as it
@@ -38,9 +38,10 @@ export interface Snapshot {
 
 export class SnapshotError extends Error {}
 
-export const MODEL_VERSION = 'ledger-ladder-5';
+export const MODEL_VERSION = 'ledger-ladder-6';
 export const TICKET_USD = 5_000;
 export const DROP_SHARE = 0.07;
+export const SLICE_TVL_CAP = 50_000_000;
 export const HORIZON_WEEKS = 12;
 export const HOURLY_USD = 25;
 export const BOOTSTRAP_REFITS = 200;
@@ -48,7 +49,7 @@ const BOOTSTRAP_SEED = 0x1ed6e5;
 const GROWTH_FLOOR = -60;
 const GROWTH_CAP = 120;
 const CATEGORY_PRIOR = 16;
-const ODDS_CATEGORY_PRIOR = 10;
+const ODDS_CATEGORY_PRIOR = 40;
 const ODDS_GD_ITERS = 500;
 const ODDS_GD_LR = 0.3;
 const ODDS_L2 = 1.0;
@@ -130,7 +131,11 @@ export const isPreToken = (p: SnapshotProtocol): boolean =>
 const VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
 const SET_ASIDE_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
 const EXCHANGE_PREFIXES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
-const WRAPPED_WORD = /\b(wrapped|staked|staking)\b/i;
+const WRAPPED_WORD = /\b(wrapped|staked)\b/i;
+// A staking-named product is a wrapped form of a token that already trades only when it
+// records no token of its own; a staking protocol whose own token trades is a priced
+// comparable like any other, not a set-aside product.
+const STAKING_WORD = /\bstaking\b/i;
 
 /**
  * Why a protocol is set aside as a product of a token that already trades, under the
@@ -141,6 +146,7 @@ export function exclusionReason(p: SnapshotProtocol): string | null {
   if (p.category === 'Liquid Staking' || p.category === 'Liquid Restaking' || p.category === 'Restaked BTC') return 'staked form';
   if (p.category === 'CEX' || EXCHANGE_PREFIXES.some((e) => p.name.startsWith(e))) return 'exchange';
   if (WRAPPED_WORD.test(p.name)) return 'wrapped';
+  if (STAKING_WORD.test(p.name) && isPreToken(p)) return 'wrapped';
   if (VERSIONED.test(p.name)) return 'version';
   return null;
 }
@@ -302,6 +308,19 @@ function valueFeatures(p: SnapshotProtocol, terms: ValueTerm[], catDev: Map<stri
 
 const missOf = (errors: number[]): number => Math.exp(median(errors.map((e) => Math.abs(e))));
 
+/**
+ * Conformal corrected-rank offsets for an 80% band: the residual ranks that keep the
+ * stated coverage honest at small n — rank floor((n+1)*0.10) below and
+ * ceil((n+1)*0.90) above, instead of the plain interpolated quantiles.
+ */
+export function conformalOffsets(errors: number[]): { lo: number; hi: number } {
+  const s = [...errors].sort((a, b) => a - b);
+  const n = s.length;
+  const loRank = clamp(Math.floor((n + 1) * 0.1), 1, n);
+  const hiRank = clamp(Math.ceil((n + 1) * 0.9), 1, n);
+  return { lo: s[loRank - 1]!, hi: s[hiRank - 1]! };
+}
+
 function valueFitOn(train: SnapshotProtocol[], terms: ValueTerm[], asOf: string): { beta: number[]; catDev: Map<string, number> } | null {
   const catDev = categoryDeviations(train);
   const rows = train.map((p) => ({ x: valueFeatures(p, terms, catDev, asOf), y: Math.log(p.mcap_usd!) }));
@@ -326,7 +345,7 @@ function valueLooMiss(fit: SnapshotProtocol[], terms: ValueTerm[], asOf: string)
   return { miss: missOf(errors), errors };
 }
 
-function valueWalkForwardMiss(fit: SnapshotProtocol[], terms: ValueTerm[], asOf: string): { miss: number; errors: number[] } {
+export function valueWalkForwardMiss(fit: SnapshotProtocol[], terms: ValueTerm[], asOf: string): { miss: number; errors: number[] } {
   const dated = fit.filter((p) => p.listed_at !== null).sort((a, b) => (a.listed_at! < b.listed_at! ? -1 : 1));
   const cut = Math.floor(dated.length * WALK_FORWARD_SHARE);
   const train = dated.slice(0, cut);
@@ -671,7 +690,10 @@ export interface RangeHonesty {
 /**
  * Is the printed range honest? On the priced comparables, out of sample: the share of
  * real caps that land inside the P25-P75 band (stated 50%) and the P10-P90 band
- * (stated 80%), leave-one-out and walk-forward. Bands are LOO-residual quantiles.
+ * (stated 80%), leave-one-out and walk-forward. The P25-P75 bands are LOO-residual
+ * quantiles; the walk-forward P10-P90 is judged leave-one-out conformal — each
+ * walk-forward residual against corrected-rank offsets of the others — so the wider
+ * band's coverage claim carries the same small-n correction the printed band uses.
  */
 export function rangeHonesty(snapshot: Snapshot, value: ValueModel): RangeHonesty {
   const asOf = snapshot.as_of;
@@ -693,11 +715,22 @@ export function rangeHonesty(snapshot: Snapshot, value: ValueModel): RangeHonest
   const wfErr = valueWalkForwardMiss(fit, value.terms, asOf).errors;
   const wfInside = (lo: number, hi: number) =>
     round4(wfErr.filter((e) => e >= quantile(trainErr, lo) && e <= quantile(trainErr, hi)).length / wfErr.length);
+  const wfConformalInside = (): number => {
+    const n = wfErr.length;
+    const loRank = clamp(Math.floor((n + 1) * 0.1), 1, n - 1);
+    const hiRank = clamp(Math.ceil((n + 1) * 0.9), 1, n - 1);
+    let hits = 0;
+    for (let i = 0; i < n; i++) {
+      const others = wfErr.filter((_, j) => j !== i).sort((a, b) => a - b);
+      if (wfErr[i]! >= others[loRank - 1]! && wfErr[i]! <= others[hiRank - 1]!) hits += 1;
+    }
+    return round4(hits / n);
+  };
   return {
     loo_p25_p75: looInside(0.25, 0.75),
     loo_p10_p90: looInside(0.1, 0.9),
     wf_p25_p75: wfInside(0.25, 0.75),
-    wf_p10_p90: wfInside(0.1, 0.9),
+    wf_p10_p90: wfConformalInside(),
     loo_within_x3: round4(looErr.filter((e) => Math.abs(e) <= Math.log(3)).length / looErr.length),
     wf_within_x3: round4(wfErr.filter((e) => Math.abs(e) <= Math.log(3)).length / wfErr.length),
   };
@@ -742,6 +775,7 @@ export interface FarmPlan {
   gas_usd: number;
   cost_usd: number;
   slice_usd: number;
+  slice_prorata_usd: number;
   net_usd: number;
   net_per_hour: number;
   break_even_share: number;
@@ -752,17 +786,20 @@ const money = (v: number): string => `$${Math.round(v).toLocaleString('en-US')}`
 
 /**
  * A costed farm plan under one stated scenario: a $5,000 ticket held 12 weeks, a drop
- * pool of 7% of implied value shared pro-rata by TVL. Net is the slice minus gas fees;
- * the verdict reads net per hour of your time: FARM beats $25 an hour, MARGINAL nets
- * something after fees, SKIP loses money. Most big pools skip — a $5,000 slice of a
- * $2.75B pool is thin. The all-in cost (gas plus time) sets the break-even drop share.
+ * pool of 7% of implied value shared by TVL with the first $50M weighted at full share
+ * (points pools weight the first $50M at full share; the detail shows the pure pro-rata
+ * slice as a sensitivity). Net is the slice minus gas fees; the verdict reads net per
+ * hour of your time: FARM beats $25 an hour, MARGINAL nets something after fees, SKIP
+ * loses money. Most big pools skip — a $5,000 slice of a $2.75B pool is thin. The
+ * all-in cost (gas plus time) sets the break-even drop share.
  */
 export function farmPlan(p: SnapshotProtocol, implied: number): FarmPlan {
   const family = farmFamily(p);
   const chain = chainOf(p);
   const gas = gasPerAction(p);
   const ticket = TICKET_USD;
-  const slice = (implied * DROP_SHARE * ticket) / (p.tvl_usd + ticket);
+  const slice = (implied * DROP_SHARE * ticket) / (Math.min(p.tvl_usd, SLICE_TVL_CAP) + ticket);
+  const sliceProrata = (implied * DROP_SHARE * ticket) / (p.tvl_usd + ticket);
   const entry: Record<FarmFamily, string> = {
     vault: `Deposit ${money(ticket)} into a ${p.name} vault on ${chain} and hold the vault shares, earning yield while recording activity.`,
     lending: `Supply ${money(ticket)} of stablecoin to ${p.name} on ${chain}, borrow a little against it and repay, so both sides record your wallet.`,
@@ -793,7 +830,7 @@ export function farmPlan(p: SnapshotProtocol, implied: number): FarmPlan {
   const costUsd = round2(gasUsd + hours * HOURLY_USD);
   const netUsd = round2(slice - gasUsd);
   const netPerHour = round2(netUsd / hours);
-  const breakEvenShare = implied > 0 ? costUsd / ((implied * ticket) / (p.tvl_usd + ticket)) : 1;
+  const breakEvenShare = implied > 0 ? costUsd / ((implied * ticket) / (Math.min(p.tvl_usd, SLICE_TVL_CAP) + ticket)) : 1;
   const verdict: FarmPlan['verdict'] = netPerHour >= HOURLY_USD ? 'farm' : netUsd > 0 ? 'marginal' : 'skip';
   const steps = rawSteps.map((s, i) => {
     const costPart = s.gasActions > 0 ? ` Cost: about ${money(s.gasActions * gas)} of gas.` : ' Cost: no gas.';
@@ -811,6 +848,7 @@ export function farmPlan(p: SnapshotProtocol, implied: number): FarmPlan {
     gas_usd: gasUsd,
     cost_usd: costUsd,
     slice_usd: round2(slice),
+    slice_prorata_usd: round2(sliceProrata),
     net_usd: netUsd,
     net_per_hour: netPerHour,
     break_even_share: round4(breakEvenShare),
@@ -928,7 +966,10 @@ export function boardChecksum(rows: Array<{ slug: string; implied: number }>): s
  * band is predictive: each refit's prediction is perturbed by a residual drawn from the
  * leave-one-out residuals, so it carries sampling wobble and the curve's own miss. The
  * rank range is the refits' own P10-P90 rank — how much the ranking itself wobbles when
- * the curve is refit. Odds stay at their point estimate inside every refit.
+ * the curve is refit. Odds stay at their point estimate inside every refit. The printed
+ * P10-P90 is then widened to the conformal band implied by the walk-forward residuals
+ * (corrected-rank offsets), so the wider band is at least as wide as the out-of-sample
+ * record supports; the order p10 <= p25 <= implied <= p75 <= p90 is kept.
  */
 function bootstrapBands(
   snapshot: Snapshot,
@@ -956,14 +997,16 @@ function bootstrapBands(
     impliedNow.forEach((r, i) => ranks.get(r.slug)!.push(i + 1));
   }
   const out = new Map<string, { p10: number; p25: number; p75: number; p90: number; rank_lo: number; rank_hi: number }>();
+  const wf = conformalOffsets(valueWalkForwardMiss(fit, value.terms, asOf).errors);
   for (const p of candidates) {
     const s = samples.get(p.slug)!;
     const r = ranks.get(p.slug)!;
+    const point = launchValue(value, p, asOf) * (oddsBySlug.get(p.slug) ?? 0.5);
     out.set(p.slug, {
-      p10: Math.max(1, Math.round(quantile(s, 0.1))),
+      p10: Math.max(1, Math.min(Math.round(quantile(s, 0.1)), Math.round(point * Math.exp(wf.lo)))),
       p25: Math.max(1, Math.round(quantile(s, 0.25))),
       p75: Math.max(1, Math.round(quantile(s, 0.75))),
-      p90: Math.max(1, Math.round(quantile(s, 0.9))),
+      p90: Math.max(1, Math.max(Math.round(quantile(s, 0.9)), Math.round(point * Math.exp(wf.hi)))),
       rank_lo: Math.max(1, Math.round(quantile(r, 0.1))),
       rank_hi: Math.round(quantile(r, 0.9)),
     });

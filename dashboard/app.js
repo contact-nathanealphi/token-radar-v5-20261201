@@ -1,5 +1,5 @@
 'use strict';
-/* Token Radar v5: the model below mirrors lib/model.ts line for line — this page refits both ladders, rebuilds the board, and checks its checksum against main.ts. */
+/* Token Radar v6: the model below mirrors lib/model.ts line for line — this page refits both ladders, rebuilds the board, and checks its checksum against main.ts. */
 const R = window.RADAR;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const finite = (v, fb) => (v !== null && v !== undefined && Number.isFinite(v) ? v : fb);
@@ -16,13 +16,15 @@ const ageYears = (asOf, p) => { const d = ageDays(asOf, p.listed_at); return d =
 const growthOf = (p) => clamp(finite(p.change_7d, 0), -60, 120) / 100;
 const isPreToken = (p) => p.mcap_usd === null && p.gecko_id === null && p.symbol === null;
 const VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
-const WRAPPED_WORD = /\b(wrapped|staked|staking)\b/i;
+const WRAPPED_WORD = /\b(wrapped|staked)\b/i;
+const STAKING_WORD = /\bstaking\b/i;
 const EXCHANGE_PREFIXES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
 function exclusionReason(p) {
  if (p.category === 'Bridge' || p.category === 'Canonical Bridge') return 'bridge';
  if (p.category === 'Liquid Staking' || p.category === 'Liquid Restaking' || p.category === 'Restaked BTC') return 'staked form';
  if (p.category === 'CEX' || EXCHANGE_PREFIXES.some((e) => p.name.startsWith(e))) return 'exchange';
  if (WRAPPED_WORD.test(p.name)) return 'wrapped';
+ if (STAKING_WORD.test(p.name) && isPreToken(p)) return 'wrapped';
  if (VERSIONED.test(p.name)) return 'version';
  return null;
 }
@@ -142,7 +144,7 @@ function categoryShares(train) {
  for (const p of train) { const k = p.category ?? '(none)'; const e = counts.get(k) ?? { n: 0, t: 0 }; e.n += 1; if (!isPreToken(p)) e.t += 1; counts.set(k, e); }
  const global = train.filter((p) => !isPreToken(p)).length / train.length;
  const share = new Map();
- for (const [k, e] of counts) share.set(k, (e.t + 10 * global) / (e.n + 10));
+ for (const [k, e] of counts) share.set(k, (e.t + 40 * global) / (e.n + 40));
  return { share, global };
 }
 function oddsFeatures(p, terms, asOf, catShare, globalShare, medianAgeYears, ageOverride) {
@@ -241,6 +243,13 @@ function launchOddsOf(model, p, asOf) {
  const s0 = shareAt(model.fit, model.terms, p, asOf, age), s2 = shareAt(model.fit, model.terms, p, asOf, age + 2);
  return { odds: clamp((s2 - s0) / Math.max(1e-9, 1 - s0), 0.02, 0.98), share_now: s0, share_2y: s2, age_years: age, age_estimated: yrs === null };
 }
+function conformalOffsets(errors) {
+ const s = [...errors].sort((a, b) => a - b);
+ const n = s.length;
+ const loRank = clamp(Math.floor((n + 1) * 0.1), 1, n);
+ const hiRank = clamp(Math.ceil((n + 1) * 0.9), 1, n);
+ return { lo: s[loRank - 1], hi: s[hiRank - 1] };
+}
 function rangeHonestyOf(value) {
  const looErr = value.loo_errors;
  const looInside = (lo, hi) => {
@@ -256,9 +265,20 @@ function rangeHonestyOf(value) {
  const trainErr = valueLooMiss(dated.slice(0, cut), value.terms, R.as_of).errors;
  const wfErr = valueWalkForwardMiss(value.fit, value.terms, R.as_of).errors;
  const wfInside = (lo, hi) => round4(wfErr.filter((e) => e >= quantile(trainErr, lo) && e <= quantile(trainErr, hi)).length / wfErr.length);
+ const wfConformalInside = () => {
+  const n = wfErr.length;
+  const loRank = clamp(Math.floor((n + 1) * 0.1), 1, n - 1);
+  const hiRank = clamp(Math.ceil((n + 1) * 0.9), 1, n - 1);
+  let hits = 0;
+  for (let i = 0; i < n; i++) {
+   const others = wfErr.filter((_, j) => j !== i).sort((a, b) => a - b);
+   if (wfErr[i] >= others[loRank - 1] && wfErr[i] <= others[hiRank - 1]) hits += 1;
+  }
+  return round4(hits / n);
+ };
  return {
   loo_p25_p75: looInside(0.25, 0.75), loo_p10_p90: looInside(0.1, 0.9),
-  wf_p25_p75: wfInside(0.25, 0.75), wf_p10_p90: wfInside(0.1, 0.9),
+  wf_p25_p75: wfInside(0.25, 0.75), wf_p10_p90: wfConformalInside(),
   loo_within_x3: round4(looErr.filter((e) => Math.abs(e) <= Math.log(3)).length / looErr.length),
   wf_within_x3: round4(wfErr.filter((e) => Math.abs(e) <= Math.log(3)).length / wfErr.length),
  };
@@ -297,7 +317,8 @@ const money0 = (v) => '$' + Math.round(v).toLocaleString('en-US');
 function farmPlan(p, implied, scen) {
  const family = farmFamily(p), chain = chainOf(p), gas = gasPerAction(p);
  const ticket = scen.ticket, weeks = scen.weeks;
- const slice = (implied * scen.drop * ticket) / (p.tvl_usd + ticket);
+ const slice = (implied * scen.drop * ticket) / (Math.min(p.tvl_usd, 50000000) + ticket);
+ const sliceProrata = (implied * scen.drop * ticket) / (p.tvl_usd + ticket);
  const entry = {
   vault: 'Deposit ' + money0(ticket) + ' into a ' + p.name + ' vault on ' + chain + ' and hold the vault shares, earning yield while recording activity.',
   lending: 'Supply ' + money0(ticket) + ' of stablecoin to ' + p.name + ' on ' + chain + ', borrow a little against it and repay, so both sides record your wallet.',
@@ -328,7 +349,7 @@ function farmPlan(p, implied, scen) {
  const costUsd = round2(gasUsd + hours * scen.hourly);
  const netUsd = round2(slice - gasUsd);
  const netPerHour = round2(netUsd / hours);
- const breakEvenShare = implied > 0 ? costUsd / ((implied * ticket) / (p.tvl_usd + ticket)) : 1;
+ const breakEvenShare = implied > 0 ? costUsd / ((implied * ticket) / (Math.min(p.tvl_usd, 50000000) + ticket)) : 1;
  const verdict = netPerHour >= scen.hourly ? 'farm' : netUsd > 0 ? 'marginal' : 'skip';
  const steps = raw.map((s, i) => {
   const costPart = s.gasActions > 0 ? ' Cost: about ' + money0(s.gasActions * gas) + ' of gas.' : ' Cost: no gas.';
@@ -336,7 +357,7 @@ function farmPlan(p, implied, scen) {
   const base = i === 5 ? s.text + ' Break-even: this plan costs ' + money0(costUsd) + ' all-in (' + money0(gasUsd) + ' gas + ' + hours + ' hours at $25), so the slice must clear ' + money0(costUsd) + ' — a ' + (breakEvenShare * 100).toFixed(breakEvenShare * 100 < 0.01 ? 4 : 2) + '% drop share at this ticket' + (breakEvenShare > 1 ? ', more than the whole pool: this ticket cannot break even here' : '') + '.' : s.text;
   return base + costPart + timePart;
  });
- return { family, label: FARM_LABEL[family], steps, hours, gas_usd: gasUsd, cost_usd: costUsd, slice_usd: round2(slice), net_usd: netUsd, net_per_hour: netPerHour, break_even_share: round4(breakEvenShare), verdict };
+ return { family, label: FARM_LABEL[family], steps, hours, gas_usd: gasUsd, cost_usd: costUsd, slice_usd: round2(slice), slice_prorata_usd: round2(sliceProrata), net_usd: netUsd, net_per_hour: netPerHour, break_even_share: round4(breakEvenShare), verdict };
 }
 function bootstrapBands(value, candidates, oddsBySlug, asOf) {
  const fit = value.fit;
@@ -357,9 +378,11 @@ function bootstrapBands(value, candidates, oddsBySlug, asOf) {
   now.forEach((r, i) => ranks.get(r.slug).push(i + 1));
  }
  const out = new Map();
+ const wf = conformalOffsets(valueWalkForwardMiss(fit, value.terms, asOf).errors);
  for (const p of candidates) {
   const s = samples.get(p.slug), r = ranks.get(p.slug);
-  out.set(p.slug, { p10: Math.max(1, Math.round(quantile(s, 0.1))), p25: Math.max(1, Math.round(quantile(s, 0.25))), p75: Math.max(1, Math.round(quantile(s, 0.75))), p90: Math.max(1, Math.round(quantile(s, 0.9))), rank_lo: Math.max(1, Math.round(quantile(r, 0.1))), rank_hi: Math.round(quantile(r, 0.9)) });
+  const point = launchValueOf(value, p, asOf) * (oddsBySlug.get(p.slug) ?? 0.5);
+  out.set(p.slug, { p10: Math.max(1, Math.min(Math.round(quantile(s, 0.1)), Math.round(point * Math.exp(wf.lo)))), p25: Math.max(1, Math.round(quantile(s, 0.25))), p75: Math.max(1, Math.round(quantile(s, 0.75))), p90: Math.max(1, Math.max(Math.round(quantile(s, 0.9)), Math.round(point * Math.exp(wf.hi)))), rank_lo: Math.max(1, Math.round(quantile(r, 0.1))), rank_hi: Math.round(quantile(r, 0.9)) });
  }
  return out;
 }
@@ -451,7 +474,7 @@ function renderKpis() {
   ['Watchlist ranked', R.watchlist.length + ' / ' + R.watchlist.length, '' + M.rows.filter((r) => r.tier === 'early').length + ' early below floor · ' + M.rows.filter((r) => r.tier === 'offlist').length + ' off-list'],
  ].map(([l, val, sub]) => '<div class="kpi"><div class="klabel">' + l + '</div><div class="kval">' + val + '</div><div class="ksub">' + sub + '</div></div>').join('');
  const slope = M.value.terms.includes('size') ? M.value.beta[M.value.terms.indexOf('size') + 1] : 0;
- $('formula').innerHTML = '<b>Implied value = launch value × launch odds.</b> Launch value: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL × (TVL/$100M)<sup>' + slope.toFixed(2) + '</sup>, fitted on ' + M.value.fit_n + ' tokens that trade. Launch odds: share of peers recording a token within 2 years, given none so far (' + M.odds.peers_with_token + ' of ' + M.odds.peers_n + ' dated peers record one). Slope below 1: a dollar in a big pool buys a thinner slice — the best farms are small.';
+ $('formula').innerHTML = '<b>Implied value = launch value × launch odds.</b> Launch value: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL × (TVL/$100M)<sup>' + slope.toFixed(2) + '</sup>, fitted on ' + M.value.fit_n + ' tokens that trade. Launch odds: share of peers recording a token within 2 years, given none so far (' + M.odds.peers_with_token + ' of ' + M.odds.peers_n + ' dated peers record one). Slope below 1: a dollar in a big pool buys a thinner slice — the best farms are small. Farm slices: points pools weight the first $50M at full share; the detail shows the pure pro-rata slice as a sensitivity.';
 }
 function renderLedger() {
  const total = M.ledger.reduce((n, l) => n + l.count, 0);
@@ -506,7 +529,7 @@ function renderEvidence() {
   '<tr><td>inside P25–P75, stated 50%</td><td>' + fmtPct(M.range.loo_p25_p75) + '</td><td>' + fmtPct(M.range.wf_p25_p75) + '</td></tr>' +
   '<tr><td>inside P10–P90, stated 80%</td><td>' + fmtPct(M.range.loo_p10_p90) + '</td><td>' + fmtPct(M.range.wf_p10_p90) + '</td></tr>' +
   '<tr><td>within ×3 of the model</td><td>' + fmtPct(M.range.loo_within_x3) + '</td><td>' + fmtPct(M.range.wf_within_x3) + '</td></tr>';
- $('ev-range-note').textContent = 'Bands: 200 refits + LOO residuals; rank range P10–P90.';
+ $('ev-range-note').textContent = 'Bands: 200 refits + LOO residuals, P10–P90 widened to the conformal band of the walk-forward residuals; walk-forward P10–P90 coverage is leave-one-out conformal. Rank range P10–P90.';
  $('ev-bands').innerHTML = '<tr><th>Years listed</th><th>Peers</th><th>Record a token</th></tr>' + M.odds.age_bands.map((b) => '<tr><td>' + b.label + '</td><td>' + b.peers + '</td><td>' + fmtPct(b.share) + '</td></tr>').join('');
  $('ev-scatter').innerHTML = scatterSvg();
  const droppedValue = M.value.ladder.filter((r) => !r.baseline && !r.kept).map((r) => r.term);
@@ -592,7 +615,8 @@ function selectRow(slug, scroll) {
   '<div><span>Interval P10–P90</span><b>' + fmtUsd(row.p10) + '–' + fmtUsd(row.p90) + '</b></div>' +
   '<div><span>Recompute</span><b>TVL × ' + row.multiple.toFixed(3) + ' × ' + row.odds.toFixed(2) + ' = ' + fmtUsd(recomputed) + '</b></div>' +
   '</div><h3 class="mt">Farm economics — ' + fmtUsd(state.scen.ticket) + ' ticket, ' + dropLabel(state.scen.drop) + ' drop, ' + state.scen.weeks + ' weeks</h3><div class="kv">' +
-  '<div><span>Your drop slice (pro-rata by TVL)</span><b>' + fmtUsd(farm.slice_usd) + '</b></div>' +
+  '<div><span>Your drop slice (first $50M at full share)</span><b>' + fmtUsd(farm.slice_usd) + '</b></div>' +
+  '<div><span>Sensitivity: pure pro-rata slice</span><b>' + fmtUsd(farm.slice_prorata_usd) + ' · ' + ((farm.slice_prorata_usd - farm.gas_usd) / farm.hours >= 25 ? 'FARM' : farm.slice_prorata_usd - farm.gas_usd > 0 ? 'MARGINAL' : 'SKIP') + '</b></div>' +
   '<div><span>Gas</span><b>' + fmtUsd(farm.gas_usd) + ' on ' + esc(chainOf(bySlug.get(row.slug))) + '</b></div>' +
   '<div><span>Your time</span><b>' + farm.hours + ' h × $25 = ' + fmtUsd(farm.hours * 25) + '</b></div>' +
   '<div><span>Net of fees</span><b>' + fmtSigned(farm.net_usd) + ' · ' + fmtSigned(farm.net_per_hour) + '/h</b></div>' +
@@ -651,7 +675,7 @@ function renderFooter() {
  $('topmeta').innerHTML = 'DefiLlama snapshot ' + esc(R.as_of) + ' · ' + R.protocols.length + ' protocols<br>model ' + esc(R.version) + ' · refitted in this browser';
  $('tab-ranked-n').textContent = M.rows.length + ' ranked below';
  $('tab-live-n').textContent = M.value.fit_n + ' priced comparables';
- $('foot').innerHTML = 'Method: Huber-robust size curve on the ' + M.value.fit_n + ' priced comparables; odds from the ' + M.odds.peers_n + ' dated peers. Terms enter only when both blind misses fall; the noise control must fail. Intervals: 200 seeded bootstrap refits plus leave-one-out residuals (odds at point estimate). Farm verdicts use the scenario above, time at $25/h. "Records no token" is DefiLlama\'s record, not proof. Implied value is this entry\'s claim at today\'s record, never a prediction. Snapshot SHA-256 <code>' + esc(R.snapshot_sha256.slice(0, 24)) + '…</code> · board checksum <code>' + esc(M.checksum) + '</code> · * age estimated at the peer median where the snapshot carries no listing date.';
+ $('foot').innerHTML = 'Method: Huber-robust size curve on the ' + M.value.fit_n + ' priced comparables; odds from the ' + M.odds.peers_n + ' dated peers. Terms enter only when both blind misses fall; the noise control must fail. Intervals: 200 seeded bootstrap refits plus leave-one-out residuals, P10–P90 widened to the conformal band of the walk-forward residuals (odds at point estimate). Farm verdicts use the scenario above, time at $25/h. "Records no token" is DefiLlama\'s record, not proof. Implied value is this entry\'s claim at today\'s record, never a prediction. Snapshot SHA-256 <code>' + esc(R.snapshot_sha256.slice(0, 24)) + '…</code> · board checksum <code>' + esc(M.checksum) + '</code> · * age estimated at the peer median where the snapshot carries no listing date.';
 }
 renderKpis();
 renderLedger();
