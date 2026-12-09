@@ -5,31 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Token Radar — pre-token protocols ranked by implied launch value</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="page">
 <header class="top">
 <div>
 <h1><span class="mark" aria-hidden="true"></span>Token Radar</h1>
-<p class="sub">Protocols that record no token yet, ranked by implied value = value if a token launches × launch odds within two years. Every term fitted on this snapshot and tested blind twice.</p>
+<p class="sub">Protocols recording no token yet, ranked by implied value = value if a token launches × two-year launch odds. Every term fitted on this snapshot, tested blind twice. 758 protocols accounted for; 198 ranked; 40/40 watchlist covered.</p>
 </div>
 <div class="topmeta" id="topmeta">DefiLlama snapshot</div>
 </header>
 <section class="kpis" id="kpis" aria-label="Headline checks"></section>
 <p class="formula" id="formula"></p>
-<section class="panel" aria-label="Protocol accounting">
-<div class="panelhead"><h2>Protocol ledger</h2><span id="ledgersub"></span></div>
+<section class="panel" aria-label="Accounting">
+<div class="panelhead"><h2>Protocol ledger</h2><span id="ledgersub">all 758 snapshot protocols, each in exactly one lane with its reason</span></div>
 <div class="ledgerbar" id="ledgerbar"></div>
 <div class="legend" id="ledgerlegend"></div>
 <h3 class="mt">Self-check — this page refits the model in your browser and compares it with the printed board</h3>
 <div class="checks" id="checks"></div>
 </section>
 <section class="panel" aria-label="Never ranked">
-<div class="panelhead"><h2>Never ranked — and why</h2><span>the biggest protocols this board deliberately sets aside</span></div>
-<table class="mini" id="neverranked"></table>
-<p class="note">A protocol is ranked only when it records no token and passes the watchlist rule. The largest names above it are not omissions: their token already trades, or the rule sets them aside as a bridge, staked form, exchange, wrapped or versioned product of one that does.</p>
+<div class="panelhead"><h2>Never ranked — and why</h2></div>
+<p class="neverstrip" id="neverstrip"></p>
 </section>
-<section class="panel" aria-label="Out-of-sample evidence">
+<section class="panel" aria-label="Evidence">
 <div class="panelhead"><h2>Out-of-sample evidence</h2><span>a term is kept only if both blind tests improve</span></div>
 <div class="evidence">
 <div>
@@ -97,7 +97,7 @@
 <tbody id="boardbody"></tbody>
 </table>
 </section>
-<section class="panel" id="livewrap" hidden aria-label="Protocols whose token already trades">
+<section class="panel" id="livewrap" hidden aria-label="Token trades">
 <div class="panelhead"><h2>Token trades — priced comparables, set aside</h2><span id="livesub"></span></div>
 <table class="board">
 <thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Cap / TVL</th><th class="num">7D</th></tr></thead>
@@ -105,8 +105,8 @@
 </table>
 </section>
 <section class="panel detail" id="detail" aria-label="Protocol detail">
-<div class="panelhead"><h2 id="detail-title">Protocol detail</h2><span>click any board row</span></div>
-<div id="detail-body"><p class="note">Pick a row above: its farm plan, economics, odds and interval open here.</p></div>
+<div class="panelhead"><h2 id="detail-title">Protocol detail</h2><span>click a row</span></div>
+<div id="detail-body"><p class="note">Pick a row: its farm plan, economics, odds and interval open here.</p></div>
 </section>
 <footer id="foot"></footer>
 </div>

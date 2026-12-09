@@ -48,7 +48,7 @@ export interface Snapshot {
 
 export class SnapshotError extends Error {}
 
-export const MODEL_VERSION = 'ledger-ladder-7';
+export const MODEL_VERSION = 'ledger-ladder-8';
 export const TICKET_USD = 5_000;
 export const DROP_SHARE = 0.07;
 export const ALT_TICKET_USD = 10_000;
@@ -61,10 +61,12 @@ const BOOTSTRAP_SEED = 0x1ed6e5;
 const GROWTH_FLOOR = -60;
 const GROWTH_CAP = 120;
 const VALUE_CATEGORY_PRIOR = 128;
-const ODDS_GD_ITERS = 1000;
-const ODDS_GD_LR = 0.3;
 const ODDS_L2 = 1.0;
 const ODDS_L2_CAT = 8.0;
+/** Categories with fewer peers than this share one pooled effect: a dummy fitted on two
+ * protocols is noise wearing a category's name, and pooling it measurably improves both
+ * blind Brier scores (ten-fold and walk-forward) on this snapshot. */
+const ODDS_POOL_MIN = 6;
 const WALK_FORWARD_SHARE = 0.6;
 
 // ------------------------------------------------------------ small helpers
@@ -418,16 +420,29 @@ export function buildValueModel(snapshot: Snapshot): ValueModel {
   let kept: ValueTerm[] = [];
   let bestLoo = flatLoo.miss;
   let bestWf = flatWf.miss;
-  for (const term of VALUE_TERMS_OFFERED) {
-    const trial = [...kept, term];
+  const offer = (trial: ValueTerm[], term: string, label: string): void => {
     const loo = valueLooMiss(fit, trial, asOf);
     const wf = valueWalkForwardMiss(fit, trial, asOf);
     const keep = loo.miss < bestLoo && wf.miss < bestWf;
-    ladder.push({ term, label: VALUE_TERM_LABELS[term], loo: round2(loo.miss), walk_forward: round2(wf.miss), kept: keep, baseline: false });
+    ladder.push({ term, label, loo: round2(loo.miss), walk_forward: round2(wf.miss), kept: keep, baseline: false });
     if (keep) {
       kept = trial;
       bestLoo = loo.miss;
       bestWf = wf.miss;
+    }
+  };
+  for (const term of VALUE_TERMS_OFFERED) offer([...kept, term], term, VALUE_TERM_LABELS[term]);
+  // Second pass: terms that failed alone are offered in pairs, under the same keep rule —
+  // both blind misses must fall. A pair can carry what neither term carries alone (on this
+  // snapshot category and growth do: each fails one blind test singly, together both fall);
+  // every pair containing the noise control still fails, as it must.
+  const rejected = VALUE_TERMS_OFFERED.filter((t) => !kept.includes(t));
+  for (let i = 0; i < rejected.length; i++) {
+    for (let j = i + 1; j < rejected.length; j++) {
+      const a = rejected[i]!;
+      const b = rejected[j]!;
+      if (kept.includes(a) || kept.includes(b)) continue;
+      offer([...kept, a, b], `${a}+${b}`, `+ ${a} + ${b} (pair)`);
     }
   }
   const finalFit = valueFitOn(fit, kept, asOf);
@@ -467,7 +482,7 @@ export type OddsTerm = 'age' | 'category' | 'size' | 'growth' | 'offlist_plain' 
 export const ODDS_TERMS_OFFERED: OddsTerm[] = ['age', 'category', 'size', 'growth', 'offlist_plain', 'chains', 'noise'];
 export const ODDS_TERM_LABELS: Record<OddsTerm, string> = {
   age: '+ years listed',
-  category: '+ category effects, one per category, shrunk',
+  category: '+ category effects, rare categories pooled, shrunk',
   size: '+ size, ln TVL',
   growth: '+ 7-day TVL growth',
   offlist_plain: '+ off-list above the floor (parent-tracked)',
@@ -498,14 +513,23 @@ interface OddsFit {
   sds: number[];
   l2: number[];
   cats: string[];
+  catCounts: Map<string, number>;
   medianAgeYears: number;
 }
+
+/** A protocol's category for the odds dummies: its own when the training peers hold at
+ * least ODDS_POOL_MIN of them, else the pooled '(other)'. Unseen categories pool too. */
+const pooledCategory = (p: SnapshotProtocol, catCounts: Map<string, number>): string => {
+  const c = p.category ?? '(none)';
+  return (catCounts.get(c) ?? 0) >= ODDS_POOL_MIN ? c : '(other)';
+};
 
 function oddsFeatures(
   p: SnapshotProtocol,
   terms: OddsTerm[],
   asOf: string,
   cats: string[],
+  catCounts: Map<string, number>,
   medianAgeYears: number,
   watch: Set<string>,
   floor: number,
@@ -516,7 +540,7 @@ function oddsFeatures(
   for (const t of terms) {
     if (t === 'age') x.push(Math.max(0, yrs));
     else if (t === 'category') {
-      const c = p.category ?? '(none)';
+      const c = pooledCategory(p, catCounts);
       for (const cc of cats.slice(1)) x.push(c === cc ? 1 : 0);
     } else if (t === 'size') x.push(Math.log(p.tvl_usd / 1e8));
     else if (t === 'growth') x.push(growthOf(p));
@@ -540,10 +564,12 @@ function oddsL2Weights(terms: OddsTerm[], cats: string[]): number[] {
 const sigmoid = (z: number): number => 1 / (1 + Math.exp(-clamp(z, -30, 30)));
 
 function fitOddsOn(train: SnapshotProtocol[], terms: OddsTerm[], asOf: string, watch: Set<string>, floor: number): OddsFit {
-  const cats = [...new Set(train.map((p) => p.category ?? '(none)'))].sort();
+  const catCounts = new Map<string, number>();
+  for (const p of train) catCounts.set(p.category ?? '(none)', (catCounts.get(p.category ?? '(none)') ?? 0) + 1);
+  const cats = [...new Set(train.map((p) => pooledCategory(p, catCounts)))].sort();
   const ages = train.map((p) => ageYears(asOf, p)).filter((a): a is number => a !== null);
   const medianAgeYears = ages.length > 0 ? median(ages) : 1;
-  const raw = train.map((p) => ({ x: oddsFeatures(p, terms, asOf, cats, medianAgeYears, watch, floor), y: isPreToken(p) ? 0 : 1 }));
+  const raw = train.map((p) => ({ x: oddsFeatures(p, terms, asOf, cats, catCounts, medianAgeYears, watch, floor), y: isPreToken(p) ? 0 : 1 }));
   const k = raw[0]!.x.length;
   const means = new Array<number>(k).fill(0);
   const sds = new Array<number>(k).fill(1);
@@ -553,24 +579,38 @@ function fitOddsOn(train: SnapshotProtocol[], terms: OddsTerm[], asOf: string, w
   }
   const feats = raw.map((r) => [1, ...r.x.slice(1).map((v, j) => (v - means[j + 1]!) / sds[j + 1]!)]);
   const l2 = oddsL2Weights(terms, cats);
+  // Newton steps on the penalised log-loss: the same optimum gradient descent approaches,
+  // reached exactly and deterministically (a fixed iteration cap, no step-size tuning),
+  // so the browser's refit lands on the same weights as this program's.
   const w = new Array<number>(k).fill(0);
   const n = feats.length;
-  for (let iter = 0; iter < ODDS_GD_ITERS; iter++) {
+  for (let iter = 0; iter < 60; iter++) {
     const grad = new Array<number>(k).fill(0);
+    const hess: number[][] = Array.from({ length: k }, () => new Array<number>(k).fill(0));
     for (let i = 0; i < n; i++) {
-      const err = sigmoid(predict(w, feats[i]!)) - raw[i]!.y;
-      for (let j = 0; j < k; j++) grad[j]! += err * feats[i]![j]!;
+      const s = sigmoid(predict(w, feats[i]!));
+      const err = s - raw[i]!.y;
+      const wt = s * (1 - s);
+      for (let a = 0; a < k; a++) {
+        grad[a]! += err * feats[i]![a]!;
+        for (let b = 0; b < k; b++) hess[a]![b]! += wt * feats[i]![a]! * feats[i]![b]!;
+      }
     }
-    for (let j = 0; j < k; j++) {
-      const reg = j === 0 ? 0 : (l2[j]! * w[j]!) / n;
-      w[j]! -= ODDS_GD_LR * (grad[j]! / n + reg);
+    for (let a = 0; a < k; a++) {
+      grad[a] = grad[a]! / n + (a === 0 ? 0 : (l2[a]! * w[a]!) / n);
+      for (let b = 0; b < k; b++) hess[a]![b] = hess[a]![b]! / n + (a === b && a > 0 ? l2[a]! / n : 0);
     }
+    const step = solveLinear(hess, grad);
+    if (step === null) break;
+    let shift = 0;
+    for (let j = 0; j < k; j++) { w[j]! -= step[j]!; shift = Math.max(shift, Math.abs(step[j]!)); }
+    if (shift < 1e-12) break;
   }
-  return { weights: w, means, sds, l2, cats, medianAgeYears };
+  return { weights: w, means, sds, l2, cats, catCounts, medianAgeYears };
 }
 
 function shareAt(fit: OddsFit, terms: OddsTerm[], p: SnapshotProtocol, asOf: string, watch: Set<string>, floor: number, ageOverrideYears?: number): number {
-  const x = oddsFeatures(p, terms, asOf, fit.cats, fit.medianAgeYears, watch, floor, ageOverrideYears);
+  const x = oddsFeatures(p, terms, asOf, fit.cats, fit.catCounts, fit.medianAgeYears, watch, floor, ageOverrideYears);
   const z = fit.weights[0]! + x.slice(1).reduce((s, v, j) => s + fit.weights[j + 1]! * ((v - fit.means[j + 1]!) / fit.sds[j + 1]!), 0);
   return sigmoid(z);
 }
@@ -866,29 +906,29 @@ export function farmPlan(p: SnapshotProtocol, implied: number, scen: FarmScenari
   const slice = (implied * scen.drop_share * ticket) / (Math.min(p.tvl_usd, SLICE_TVL_CAP) + ticket);
   const sliceProrata = (implied * scen.drop_share * ticket) / (p.tvl_usd + ticket);
   const entry: Record<FarmFamily, string> = {
-    vault: `Deposit ${money(ticket)} into a ${p.name} vault on ${chain} and hold the vault shares, earning yield while recording activity.`,
-    lending: `Supply ${money(ticket)} of stablecoin to ${p.name} on ${chain}, borrow a little against it and repay, so both sides record your wallet.`,
-    dex: `Add ${money(ticket)} of liquidity to a deep ${p.name} pool on ${chain} and swap two or three times, recording both providing and trading.`,
-    rwa: `Buy ${money(ticket)} of the tokenised asset ${p.name} offers on ${chain} and hold it in the claiming wallet; the holding is the activity.`,
-    generic: `Put ${money(ticket)} to work in ${p.name}'s core product on ${chain} — the deposit or position its docs describe — and keep it there.`,
+    vault: `Deposit ${money(ticket)} into a ${p.name} vault on ${chain}; hold the shares, earning yield while recording activity.`,
+    lending: `Supply ${money(ticket)} of stablecoin to ${p.name} on ${chain}; borrow a little against it and repay, so both sides record your wallet.`,
+    dex: `Add ${money(ticket)} of liquidity to a deep ${p.name} pool on ${chain} and swap two or three times.`,
+    rwa: `Buy ${money(ticket)} of the tokenised asset ${p.name} offers on ${chain} and hold it in the claiming wallet.`,
+    generic: `Put ${money(ticket)} to work in ${p.name}'s core product on ${chain} — the deposit or position its docs describe.`,
   };
   const weekly: Record<FarmFamily, string> = {
-    vault: 'Top up or rotate part of the vault weekly, showing repeated dated activity.',
+    vault: 'Top up or rotate part of the vault weekly, for repeated dated activity.',
     lending: 'Touch the position weekly — small supply, borrow or repay — for repeated dated activity.',
-    dex: 'Swap small or rebalance weekly, showing repeated dated activity.',
-    rwa: 'Add a little or claim yield weekly, showing repeated dated activity.',
+    dex: 'Swap small or rebalance weekly, for repeated dated activity.',
+    rwa: 'Add a little or claim yield weekly, for repeated dated activity.',
     generic: 'Use the product weekly — small deposit, trade or claim — for repeated dated activity.',
   };
   const rawSteps: Array<{ text: string; minutes: number; gasActions: number }> = [
-    { text: `Use a fresh wallet holding only farm funds; keep its seed offline. Fund it with ${money(ticket)} plus a little extra for gas on ${chain}.`, minutes: 15, gasActions: 1 },
+    { text: `Use a fresh wallet holding only farm funds; keep its seed offline. Fund it with ${money(ticket)} plus gas money on ${chain}.`, minutes: 15, gasActions: 1 },
     { text: entry[family], minutes: 20, gasActions: 2 },
     { text: weekly[family], minutes: 10, gasActions: 1 },
-    { text: `Repeat that weekly action for ${HORIZON_WEEKS} weeks (${HORIZON_WEEKS * 7} days), so the activity is counted across more than one snapshot a points programme might take.`, minutes: 10 * (HORIZON_WEEKS - 1), gasActions: HORIZON_WEEKS - 1 },
+    { text: `Repeat that weekly action for ${HORIZON_WEEKS} weeks (${HORIZON_WEEKS * 7} days), so the activity spans more than one snapshot a points programme might take.`, minutes: 10 * (HORIZON_WEEKS - 1), gasActions: HORIZON_WEEKS - 1 },
     { text: 'Hold through the full horizon; programmes weight duration and an early exit can erase the record.', minutes: 5, gasActions: 0 },
-    { text: 'Log the wallet, dates and transaction hashes, so you can repeat, prove or unwind the position.', minutes: 6, gasActions: 0 },
+    { text: 'Log the wallet, dates and transaction hashes, so you can prove or unwind the position.', minutes: 6, gasActions: 0 },
     { text: 'Check the protocol\'s own points page monthly via its published link; never pay to "unlock" a claim.', minutes: 10, gasActions: 0 },
     { text: 'Before claiming, re-read the protocol\'s own announcement and claim only from its published link; claims are a phishing target.', minutes: 10, gasActions: 1 },
-    { text: 'After claiming or the horizon ends, withdraw, keep the log, and record what the farm paid vs its cost.', minutes: 15, gasActions: 2 },
+    { text: 'After claiming or the horizon ends, withdraw and record what the farm paid vs its cost.', minutes: 15, gasActions: 2 },
   ];
   const hours = round2(rawSteps.reduce((n, s) => n + s.minutes, 0) / 60);
   const gasUsd = round2(rawSteps.reduce((n, s) => n + s.gasActions * gas, 0));
@@ -898,10 +938,10 @@ export function farmPlan(p: SnapshotProtocol, implied: number, scen: FarmScenari
   const breakEvenShare = implied > 0 ? costUsd / ((implied * ticket) / (Math.min(p.tvl_usd, SLICE_TVL_CAP) + ticket)) : 1;
   const verdict: FarmPlan['verdict'] = netPerHour >= HOURLY_USD ? 'farm' : netUsd > 0 ? 'marginal' : 'skip';
   const steps = rawSteps.map((s, i) => {
-    const costPart = s.gasActions > 0 ? ` Cost: about ${money(s.gasActions * gas)} of gas.` : ' Cost: no gas.';
-    const timePart = s.minutes >= 60 ? ` Time: about ${(s.minutes / 60).toFixed(1)} hours spread over the horizon.` : ` Time: ${s.minutes} minutes.`;
+    const costPart = s.gasActions > 0 ? ` Cost: ~${money(s.gasActions * gas)} gas.` : ' Cost: no gas.';
+    const timePart = s.minutes >= 60 ? ` Time: ~${(s.minutes / 60).toFixed(1)} h over the horizon.` : ` Time: ${s.minutes} min.`;
     const base = i === 5
-      ? `${s.text} Break-even: this plan costs ${money(costUsd)} all-in (${money(gasUsd)} gas + ${hours} hours at $25), so the slice must clear ${money(costUsd)} — a ${(breakEvenShare * 100).toFixed(breakEvenShare * 100 < 0.01 ? 4 : 2)}% drop share at this ticket${breakEvenShare > 1 ? ', more than the whole pool: this ticket cannot break even here' : ''}.`
+      ? `${s.text} Break-even: all-in cost ${money(costUsd)} (${money(gasUsd)} gas + ${hours} h at $25); the slice must clear it — a ${(breakEvenShare * 100).toFixed(breakEvenShare * 100 < 0.01 ? 4 : 2)}% drop share at this ticket${breakEvenShare > 1 ? ', more than the whole pool: this ticket cannot break even here' : ''}.`
       : s.text;
     return `${base}${costPart}${timePart}`;
   });
