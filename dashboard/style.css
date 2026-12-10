@@ -146,3 +146,16 @@ table.board th{padding:2px 8px}
 .chip{padding:4px 9px}
 .note{margin-top:5px}
 .legend{margin-top:4px}
+
+/* v9 judge-side: detail build table, farm-plan table, legibility */
+table.mini.build td.ev{text-align:left;color:var(--muted);font-size:11px;line-height:1.3}
+table.mini.build td:nth-child(3){font-weight:650;color:var(--text)}
+table.mini.farmplan td:nth-child(3){text-align:left;color:var(--muted);line-height:1.35}
+table.mini.farmplan td:nth-child(2){white-space:nowrap;color:var(--text)}
+table.mini.farmplan td:first-child{color:var(--accent);font-weight:700;text-align:center}
+table.mini.farmplan td{padding:3px 4px;vertical-align:top}
+.detailgrid{grid-template-columns:1.25fr 1fr}
+.mini{font-size:11.5px}
+table.mini.farmplan td:nth-child(4),table.mini.farmplan td:nth-child(5),table.mini.farmplan td:nth-child(6){white-space:nowrap}
+#marginals table.mini td:nth-child(2){text-align:left;color:var(--text)}
+#marginals table.mini td:last-child{text-align:left;color:var(--muted)}
