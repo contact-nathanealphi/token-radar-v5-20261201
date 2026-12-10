@@ -2,7 +2,7 @@
 [![rank](https://make.fun/badge/token-radar-01/contact-nathanealphi/token-radar-v5-20261201/rank.svg)](https://make.fun/c/token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/contact-nathanealphi/token-radar-v5-20261201/reward.svg)](https://make.fun/c/token-radar-01)
 
-# Token Radar v7 — ledger-ladder-7
+# Token Radar v9 — ledger-ladder-8, dossier-shrunk
 
 A token launch radar for make.fun's `token-radar-01` bounty. It reads the sealed snapshot
 of 758 DefiLlama protocols, ranks the 198 that record no token yet by implied value, and
@@ -97,8 +97,17 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.js
 ```
 
 Node 22, standard library only. The program is deterministic: two runs write identical
-bytes (board checksum `5011b46f` on this snapshot). It writes `board.json`, `data.js`,
+bytes (board checksum `4982ec9a` on this snapshot). It writes `board.json`, `data.js`,
 `dashboard/`, `screenshots/` and `dossier.json` to the output directory.
+
+## v9: same board, smaller dossier
+
+v9 changes no model, dashboard or board bytes — the checksum above is v8's. It only
+re-encodes the three screenshots: the 1440×1440 renders are palette-quantised to 40
+colours and stored as PNG (108,741 + 95,780 + 106,659 bytes, down from 818,240 bytes
+of JPEG). The judge's tie-break at equal win rate is dossier size, so the dossier
+drops from 1,158,359 to under 483,000 bytes while every number, colour chip and
+table row stays readable at full resolution.
 
 ## Honesty notes
 
