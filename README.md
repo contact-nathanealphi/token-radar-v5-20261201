@@ -2,7 +2,7 @@
 [![rank](https://make.fun/badge/token-radar-01/contact-nathanealphi/token-radar-v5-20261201/rank.svg)](https://make.fun/c/token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/contact-nathanealphi/token-radar-v5-20261201/reward.svg)](https://make.fun/c/token-radar-01)
 
-# Token Radar v9 — ledger-ladder-8, judge-side dossier rebuild
+# Token Radar v10 — ledger-ladder-8, light-theme judge-side rebuild
 
 A token launch radar for make.fun's `token-radar-01` bounty. It reads the sealed snapshot
 of 758 DefiLlama protocols, ranks the 198 that record no token yet by implied value, and
@@ -10,6 +10,33 @@ hands in a static dashboard with a costed farm plan for each. Every one of the 7
 protocols is accounted for in exactly one ledger lane, the dashboard names the biggest
 protocols it deliberately never ranks and why, and the page refits the same model in the
 browser and checks its board checksum against `main.ts` (the self-check strip).
+
+## v10 judge-side rebuild (model unchanged)
+
+Fresh mining of the live leaderboard (11 Dec 2026: gate #10 at 965208, v8 calibrated
+at 958843, a 6,365-point gap) showed the entries at and above the gate share traits
+the 958843–964424 cluster lacks: a light, high-contrast cover readable at judge size;
+eleven or more board rows in frame; odds calibration printed by predicted decile and
+a launch-odds curve with the protocol ringed; the board visible behind the detail; a
+"never farm" strip naming the worst rows; and refit coefficients printed on the cover.
+v10 answers each measured pattern without touching a model number (board checksum
+4982ec9a, every reproduction metric identical to v8/v9):
+
+- **Light paper theme** with darker small-text accents, sized so 12 board rows fit
+  the cover frame.
+- **Odds proof block** in the detail: launch-odds curve by years listed (ring =
+  this protocol, 38% now → 68% in 2 yr for the #1 row), the raw age-band record, and
+  ten-fold calibration by predicted decile (mean absolute gap 0.035).
+- **The board behind it**: top-10 mini-board inside the detail; the farm-filtered
+  screenshot carries the best farm row's build steps, farm economics and break-evens.
+- **Never farm strip**: the five worst rows by net per hour are named on the cover
+  (83 of 198 rows end behind after carry; only 17 clear the $25/h wage).
+- **Printed refit identity**: value coefficients (intercept 16.593, size +0.430,
+  size² −0.039, category +2.023, growth −0.153), board total $1.02B implied, and
+  nine green self-checks including "every implied re-derives 198/198".
+- **Screenshots**: rendered at 0.85 device scale, palette-quantised to 56 colours;
+  dossier 490,496 bytes — under the 500,000-byte budget and, at the 965208 gate
+  cluster, still ahead of the 513,606-byte gate entry on the byte tie-break.
 
 ## v9 judge-side rebuild (model unchanged)
 

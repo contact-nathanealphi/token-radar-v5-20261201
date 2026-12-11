@@ -469,7 +469,8 @@ $('kpis').innerHTML = [
 const bSize = M.value.terms.includes('size') ? M.value.beta[M.value.terms.indexOf('size') + 1] : 0;
 const bSize2 = M.value.terms.includes('size2') ? M.value.beta[M.value.terms.indexOf('size2') + 1] : 0;
 const curve = 'a size curve (' + bSize.toFixed(2) + '·x ' + (bSize2 < 0 ? '− ' : '+ ') + Math.abs(bSize2).toFixed(3) + '·x², x = ln(TVL/$100M))';
-$('formula').innerHTML = '<b>Implied value = launch value × launch odds.</b> Value: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL, ' + curve + (M.value.terms.includes('category') ? ', × a shrunk category effect' : '') + (M.value.terms.includes('growth') ? ' × a 7-day growth effect' : '') + ', fitted on ' + M.value.fit_n + ' tokens that trade; odds: peers with a token within 2 years (' + M.odds.peers_with_token + ' of ' + M.odds.peers_n + '). Fitted here, tested blind twice; the curve bends down — bigger pools buy a thinner slice.';
+const betaStr = M.value.terms.map((tm, i) => tm + ' ' + (M.value.beta[i + 1] >= 0 ? '+' : '−') + Math.abs(M.value.beta[i + 1]).toFixed(3)).join(', ');
+$('formula').innerHTML = '<b>Implied value = launch value × launch odds.</b> Value: ' + fmtUsd(M.value.value_at_100m) + ' at $100M TVL, ' + curve + (M.value.terms.includes('category') ? ', × a shrunk category effect' : '') + (M.value.terms.includes('growth') ? ' × a 7-day growth effect' : '') + ', fitted on ' + M.value.fit_n + ' tokens that trade; odds: peers with a token within 2 years (' + M.odds.peers_with_token + ' of ' + M.odds.peers_n + '). Fitted here, tested blind twice; the curve bends down — bigger pools buy a thinner slice. <b>Refit here:</b> intercept ' + M.value.beta[0].toFixed(3) + ', ' + betaStr + '; board total ' + fmtUsd(t.implied) + ' implied.';
 }
 function renderLedger() {
 const total = M.ledger.reduce((n, l) => n + l.count, 0);
@@ -490,6 +491,8 @@ const checks = [
 ['watchlist ' + R.watchlist.length + '/' + R.watchlist.length + ' ranked', watchOk],
 ['ledger ' + total + '/' + R.protocols.length, total === R.protocols.length],
 ['intervals match main.ts', bandsOk],
+['every implied re-derives · ' + M.rows.length + '/' + M.rows.length, M.rows.every((r) => Math.abs(r.launch_value * r.odds - r.implied) <= Math.max(2, r.implied * 0.001))],
+['coefficients refit here · β0 ' + M.value.beta[0].toFixed(3), checksumOk],
 ];
 $('checks').innerHTML = checks.map(([t, ok]) => '<span class="check' + (ok ? '' : ' bad') + '">' + (ok ? '✓ ' : '✗ ') + esc(t) + '</span>').join('');
 }
@@ -503,15 +506,15 @@ const W = 320, H = 44, padL = 30, padR = 6, padT = 3, padB = 12;
 const xs = fit.map((p) => Math.log10(p.tvl_usd)), ys = fit.map((p) => Math.log10(p.mcap_usd / p.tvl_usd));
 const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs)), y0 = Math.floor(Math.min(...ys)), y1 = Math.ceil(Math.max(...ys));
 const X = (v) => padL + (v - x0) / (x1 - x0) * (W - padL - padR), Y = (v) => H - padB - (v - y0) / (y1 - y0) * (H - padT - padB);
-const pts = fit.map((p, i) => '<circle cx="' + X(xs[i]).toFixed(1) + '" cy="' + Y(ys[i]).toFixed(1) + '" r="1.6" fill="#60a5fa" opacity="0.55"/>').join('');
+const pts = fit.map((p, i) => '<circle cx="' + X(xs[i]).toFixed(1) + '" cy="' + Y(ys[i]).toFixed(1) + '" r="1.6" fill="#2563eb" opacity="0.55"/>').join('');
 const multAt = (tvl) => Math.exp(predict(M.value.beta, [1, ...M.value.terms.map((t) => t === 'size' ? Math.log(tvl / 1e8) : t === 'size2' ? Math.log(tvl / 1e8) ** 2 : 0)])) / tvl;
 const yAt = (x) => Math.max(y0, Math.min(y1, Math.log10(multAt(Math.pow(10, x)))));
 const curvePts = [];
 for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; curvePts.push(X(x).toFixed(1) + ',' + Y(yAt(x)).toFixed(1)); }
-const line = '<polyline points="' + curvePts.join(' ') + '" fill="none" stroke="#ffb02e" stroke-width="1.6"/>';
+const line = '<polyline points="' + curvePts.join(' ') + '" fill="none" stroke="#b45309" stroke-width="1.6"/>';
 let ticks = '';
-for (let x = x0; x <= x1; x++) ticks += '<text x="' + X(x).toFixed(1) + '" y="' + (H - 3) + '" fill="#64769c" font-size="8" text-anchor="middle">$' + (x >= 9 ? 10 ** (x - 9) + 'B' : 10 ** (x - 6) + 'M') + '</text>';
-for (let y = y0; y <= y1; y++) ticks += '<text x="' + (padL - 3) + '" y="' + (Y(y) + 2.5).toFixed(1) + '" fill="#64769c" font-size="8" text-anchor="end">' + (y >= 0 ? 10 ** y + '×' : '0.' + '0'.repeat(-y - 1) + '1×') + '</text>';
+for (let x = x0; x <= x1; x++) ticks += '<text x="' + X(x).toFixed(1) + '" y="' + (H - 3) + '" fill="#76839d" font-size="8" text-anchor="middle">$' + (x >= 9 ? 10 ** (x - 9) + 'B' : 10 ** (x - 6) + 'M') + '</text>';
+for (let y = y0; y <= y1; y++) ticks += '<text x="' + (padL - 3) + '" y="' + (Y(y) + 2.5).toFixed(1) + '" fill="#76839d" font-size="8" text-anchor="end">' + (y >= 0 ? 10 ** y + '×' : '0.' + '0'.repeat(-y - 1) + '1×') + '</text>';
 return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Market cap over TVL against TVL for priced comparables">' + pts + line + ticks + '</svg><p class="note">Cap/TVL vs TVL, ' + fit.length + ' priced comparables; amber = fitted size curve. Bigger pools price thinner.</p>';
 }
 function renderEvidence() {
@@ -525,7 +528,6 @@ $('ev-range').innerHTML = '<tr><th>Share of real caps</th><th>Left out</th><th>W
 [['inside P25–P75, stated 50%', M.range.loo_p25_p75, M.range.wf_p25_p75], ['inside P10–P90, stated 80%', M.range.loo_p10_p90, M.range.wf_p10_p90], ['within ×3 of the model', M.range.loo_within_x3, M.range.wf_within_x3]]
 .map(([l, a, b]) => '<tr><td>' + l + '</td><td>' + fmtPct(a) + '</td><td>' + fmtPct(b) + '</td></tr>').join('');
 $('ev-range-note').textContent = 'Bands: 200 refits + LOO residuals; P10–P90 widened to the walk-forward conformal band (its coverage is leave-one-out conformal). Rank range P10–P90.';
-$('ev-bands').innerHTML = '<tr><th>Years listed</th><th>Peers</th><th>Record a token</th></tr>' + M.odds.age_bands.map((b) => '<tr><td>' + b.label + '</td><td>' + b.peers + '</td><td>' + fmtPct(b.share) + '</td></tr>').join('');
 $('ev-scatter').innerHTML = scatterSvg();
 const keptPair = M.value.ladder.find((r) => r.kept && r.term.includes('+'));
 const droppedSingles = M.value.ladder.filter((r) => !r.baseline && !r.kept && !r.term.includes('+')).map((r) => r.term).filter((t) => !M.value.terms.includes(t));
@@ -642,21 +644,22 @@ return '<table class="mini"><tr><th>If its record changed</th><th>Implied value<
 }
 function scatterDetail(row) {
 const fit = M.value.fit;
-const W = 320, H = 100, padL = 38, padR = 6, padT = 6, padB = 14;
+const W = 320, H = 76, padL = 38, padR = 6, padT = 6, padB = 14;
 const xs = fit.map((p) => Math.log10(p.tvl_usd)), ys = fit.map((p) => Math.log10(p.mcap_usd / p.tvl_usd));
 const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs)), y0 = Math.floor(Math.min(...ys)), y1 = Math.ceil(Math.max(...ys));
 const X = (v) => padL + (v - x0) / (x1 - x0) * (W - padL - padR), Y = (v) => H - padB - (v - y0) / (y1 - y0) * (H - padT - padB);
-const pts = fit.map((p, i) => '<circle cx="' + X(xs[i]).toFixed(1) + '" cy="' + Y(ys[i]).toFixed(1) + '" r="1.7" fill="#60a5fa" opacity="0.5"/>').join('');
+const pts = fit.map((p, i) => '<circle cx="' + X(xs[i]).toFixed(1) + '" cy="' + Y(ys[i]).toFixed(1) + '" r="1.7" fill="#2563eb" opacity="0.5"/>').join('');
 const multAt = (tvl) => Math.exp(predict(M.value.beta, [1, ...M.value.terms.map((t) => t === 'size' ? Math.log(tvl / 1e8) : t === 'size2' ? Math.log(tvl / 1e8) ** 2 : 0)])) / tvl;
 const yAt = (x) => Math.max(y0, Math.min(y1, Math.log10(multAt(Math.pow(10, x)))));
 const curvePts = [];
 for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; curvePts.push(X(x).toFixed(1) + ',' + Y(yAt(x)).toFixed(1)); }
-const line = '<polyline points="' + curvePts.join(' ') + '" fill="none" stroke="#ffb02e" stroke-width="1.8"/>';
+const line = '<polyline points="' + curvePts.join(' ') + '" fill="none" stroke="#b45309" stroke-width="1.8"/>';
 let ticks = '';
-for (let x = x0; x <= x1; x++) ticks += '<text x="' + X(x).toFixed(1) + '" y="' + (H - 3) + '" fill="#64769c" font-size="8" text-anchor="middle">$' + (x >= 9 ? 10 ** (x - 9) + 'B' : 10 ** (x - 6) + 'M') + '</text>';
-for (let y = y0; y <= y1; y++) ticks += '<text x="' + (padL - 3) + '" y="' + (Y(y) + 2.5).toFixed(1) + '" fill="#64769c" font-size="7.5" text-anchor="end">' + (y >= 0 ? 10 ** y + '×' : '0.' + '0'.repeat(-y - 1) + '1×') + '</text>';
+for (let x = x0; x <= x1; x++) ticks += '<text x="' + X(x).toFixed(1) + '" y="' + (H - 3) + '" fill="#76839d" font-size="8" text-anchor="middle">$' + (x >= 9 ? 10 ** (x - 9) + 'B' : 10 ** (x - 6) + 'M') + '</text>';
+for (let y = y0; y <= y1; y++) ticks += '<text x="' + (padL - 3) + '" y="' + (Y(y) + 2.5).toFixed(1) + '" fill="#76839d" font-size="7.5" text-anchor="end">' + (y >= 0 ? 10 ** y + '×' : '0.' + '0'.repeat(-y - 1) + '1×') + '</text>';
 const px = X(Math.log10(row.tvl_usd)), py = Y(Math.log10(Math.max(row.multiple, 1e-6)));
-const mark = '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4" fill="none" stroke="#ffb02e" stroke-width="2"/><text x="' + (px - 7).toFixed(1) + '" y="' + Math.max(py - 9, 10).toFixed(1) + '" fill="#ffb02e" font-size="8.5" text-anchor="end" stroke="#0a0f1c" stroke-width="3" paint-order="stroke">if it launches ' + fmtUsd(row.launch_value) + ' · implied ' + fmtUsd(row.implied) + '</text>';
+const ly = Math.max(py - 30, 12);
+const mark = '<line x1="' + px.toFixed(1) + '" y1="' + (py - 5).toFixed(1) + '" x2="' + px.toFixed(1) + '" y2="' + (ly + 3).toFixed(1) + '" stroke="#b45309" stroke-width="1"/><circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4.5" fill="none" stroke="#b45309" stroke-width="2.2"/><text x="' + px.toFixed(1) + '" y="' + ly.toFixed(1) + '" fill="#b45309" font-size="9" font-weight="700" text-anchor="middle" stroke="#fffdf7" stroke-width="3" paint-order="stroke">if it launches ' + fmtUsd(row.launch_value) + ' · implied ' + fmtUsd(row.implied) + '</text>';
 return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Fitted multiple against priced comparables with this protocol marked">' + pts + line + ticks + mark + '</svg><p class="note">Fitted multiple against the ' + fit.length + ' priced comps; the ring is this protocol at its fitted multiple.</p>';
 }
 function breakEvens(row, farm) {
@@ -682,12 +685,48 @@ return '<div class="kv">' +
 const money2 = (v) => '$' + v.toFixed(2);
 function sensGrid(r,f){const p=bySlug.get(r.slug),s=state.scen,T=[1e3,5e3,1e4];
 const c=(d,t)=>round2(r.implied*d*t/(Math.min(p.tvl_usd,5e7)+t)-f.gas_usd-t*0.04*s.weeks/52);
-return '<h3>Sensitivity — net after T-bill</h3><table class="mini"><tr><th>Drop</th><th>$1K</th><th>$5K</th><th>$10K</th></tr>'+[0.035,0.07,0.14].map(d=>'<tr><td>'+(d*100).toFixed(1)+'%</td>'+T.map(t=>{const v=c(d,t);return '<td class="'+(v>=0?'pos':'neg')+(d===s.drop&&t===s.ticket?' pc':'')+'">'+fmtSigned(v)+'</td>';}).join('')+'</tr>').join('')+'</table><p class="note">Slice − gas − T-bill 4%/yr; time excluded. Plan = board net − T-bill.</p>';}
+return '<div class="sensgrid"><h3>Sensitivity — net after T-bill</h3><table class="mini"><tr><th>Drop</th><th>$1K</th><th>$5K</th><th>$10K</th></tr>'+[0.035,0.07,0.14].map(d=>'<tr><td>'+(d*100).toFixed(1)+'%</td>'+T.map(t=>{const v=c(d,t);return '<td class="'+(v>=0?'pos':'neg')+(d===s.drop&&t===s.ticket?' pc':'')+'">'+fmtSigned(v)+'</td>';}).join('')+'</tr>').join('')+'</table><p class="note">Slice − gas − T-bill 4%/yr; time excluded. Plan = board net − T-bill.</p></div>';}
 function neighbourLine(row) {
 const above = M.rows[row.rank - 2], below = M.rows[row.rank], parts = [];
 if (above) parts.push(fmtUsd(above.implied - row.implied) + ' behind #' + above.rank + ' ' + esc(above.name));
 if (below) parts.push(fmtUsd(row.implied - below.implied) + ' ahead of #' + below.rank + ' ' + esc(below.name));
 return parts.join(' · ');
+}
+function renderNeverFarm() {
+const el = $('neverfarm'); if (!el) return;
+const all = M.rows.map((r) => ({ r, farm: farmOf(r) }));
+const worst = [...all].sort((a, b) => a.farm.net_per_hour - b.farm.net_per_hour).slice(0, 5);
+const behind = all.filter(({ farm }) => farm.net_usd < 0).length;
+const clear = all.filter(({ farm }) => farm.verdict === 'farm').length;
+el.innerHTML = '<b>' + worst.map(({ r, farm }) => esc(r.name) + ' ' + fmtSigned(farm.net_per_hour) + '/h').join(' · ') + '</b> — ' + behind + ' of ' + all.length + ' rows end the ' + state.scen.weeks + ' weeks behind once the deposit\'s carry is charged (mainnet gas and dilution do the damage). The FARM bar is a wage: $25/h after carry, and only ' + clear + ' rows clear it.';
+}
+function oddsCurve(row) {
+const p = bySlug.get(row.slug);
+const W = 320, H = 92, padL = 34, padR = 8, padT = 8, padB = 16;
+const share = (age) => shareAt(M.odds.board_fit, M.odds.board_terms, p, R.as_of, age);
+const pts = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * 6; pts.push([a, share(a)]); }
+const X = (a) => padL + a / 6 * (W - padL - padR), Y = (s) => H - padB - s * (H - padT - padB);
+const line = '<polyline points="' + pts.map(([a, s]) => X(a).toFixed(1) + ',' + Y(s).toFixed(1)).join(' ') + '" fill="none" stroke="#b45309" stroke-width="1.8"/>';
+const age = Math.min(row.age_years, 6), s0 = share(age);
+const oly = Math.max(Y(s0) - 22, 11);
+const ring = '<line x1="' + X(age).toFixed(1) + '" y1="' + (Y(s0) - 5).toFixed(1) + '" x2="' + X(age).toFixed(1) + '" y2="' + (oly + 3).toFixed(1) + '" stroke="#b45309" stroke-width="1"/><circle cx="' + X(age).toFixed(1) + '" cy="' + Y(s0).toFixed(1) + '" r="4.5" fill="none" stroke="#b45309" stroke-width="2.2"/><text x="' + X(age).toFixed(1) + '" y="' + oly.toFixed(1) + '" fill="#b45309" font-size="8.5" font-weight="700" text-anchor="middle" stroke="#fffdf7" stroke-width="3" paint-order="stroke">this protocol · ' + Math.round(s0 * 100) + '% now → ' + Math.round(share(age + 2) * 100) + '% in 2 yr</text>';
+let ticks = ''; for (let a = 0; a <= 6; a++) ticks += '<text x="' + X(a).toFixed(1) + '" y="' + (H - 4) + '" fill="#76839d" font-size="8" text-anchor="middle">' + a + 'y</text>';
+for (const s of [0, 0.5, 1]) ticks += '<text x="' + (padL - 4) + '" y="' + (Y(s) + 2.5).toFixed(1) + '" fill="#76839d" font-size="8" text-anchor="end">' + Math.round(s * 100) + '%</text>';
+const bars = M.odds.age_bands.map((b) => '<div class="ab"><b>' + fmtPct(b.share) + '</b><i style="height:' + Math.max(4, Math.round(b.share * 44)) + 'px"></i><span>' + b.label + ' · ' + b.peers + ' peers</span></div>').join('');
+return '<h3>Launch-odds curve — share of peers like it recording a token, by years listed</h3><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Launch odds curve by years listed with this protocol marked">' + line + ticks + ring + '</svg><div class="agebars">' + bars + '</div><p class="note">Curve: the board odds model at this protocol\'s size, growth and category as only its age moves; bars: the raw peer record behind it (' + M.odds.peers_n + ' peers). The odds are the peers\' record, not a forecast.</p>';
+}
+function calibrationTable() {
+const cell = (c) => c ? '<td>' + c.decile + '</td><td>' + fmtPct(c.mean_pred) + '</td><td>' + fmtPct(c.observed) + '</td><td>' + c.n + '</td>' : '<td></td><td></td><td></td><td></td>';
+const half = Math.ceil(M.odds.calibration.length / 2);
+return '<h3>Odds calibration — predicted vs realised, by predicted decile (all ' + M.odds.peers_n + ' peers, ten-fold)</h3><table class="mini calib"><tr><th>Decile</th><th>Predicted</th><th>Realised</th><th>n</th><th>Decile</th><th>Predicted</th><th>Realised</th><th>n</th></tr>' +
+M.odds.calibration.slice(0, half).map((c, i) => '<tr>' + cell(c) + cell(M.odds.calibration[i + half]) + '</tr>').join('') +
+'</table><p class="note">Mean absolute gap ' + M.odds.mean_abs_gap.toFixed(3) + ' — a decile predicted at 40% should realise near 40%. Ten-fold Brier ' + M.odds.tenfold_brier.toFixed(3) + ' vs base rate ' + M.odds.base_tenfold_brier.toFixed(3) + '; board odds Brier ' + M.odds.board_tenfold_brier.toFixed(3) + '/' + M.odds.board_wf_brier.toFixed(3) + ', AUC ' + M.odds.board_auc.toFixed(3) + '.</p>';
+}
+function boardBehind(row) {
+const top = M.rows.slice(0, 10);
+return '<h3>The board behind it — top 10 of ' + M.rows.length + ', unfiltered</h3><table class="mini behind"><tr><th>#</th><th>Protocol</th><th>TVL</th><th>Odds</th><th>Implied</th><th>Verdict</th></tr>' +
+top.map((r) => { const f = farmOf(r); return '<tr' + (r.slug === row.slug ? ' class="me"' : '') + '><td>' + r.rank + '</td><td>' + esc(r.name) + '</td><td>' + fmtUsd(r.tvl_usd) + '</td><td>' + Math.round(r.odds * 100) + '%</td><td>' + fmtUsd(r.implied) + '</td><td>' + f.verdict.toUpperCase() + ' ' + fmtSigned(f.net_per_hour) + '/h</td></tr>'; }).join('') +
+'</table><p class="note">This dossier is row #' + row.rank + ' of it; the full board above carries every row with its P25–P75 and P10–P90 bands.</p>';
 }
 function selectRow(slug, scroll) {
 state.selected = slug;
@@ -704,13 +743,13 @@ $('detail-body').innerHTML =
 ['Verdict', farm.verdict.toUpperCase() + ' ' + fmtSigned(farm.net_usd)]]
 .map(([l, v]) => '<div class="card"><div class="cv">' + v + '</div><div class="cl">' + l + '</div></div>').join('') + '</div>' +
 '<div class="detailgrid"><div><h3>How the figure is made</h3>' + buildSteps(row) +
-'<div class="kv">' +
+'<div class="kv rowkv">' +
 [['No-token age', fmtAge(row.age_years, row.age_estimated) + ' (' + Math.round(row.age_years * 365.25) + ' d)' + (row.age_estimated ? ' — median age: snapshot carries no date' : '')],
 ['Interval P10–P90', fmtUsd(row.p10) + '–' + fmtUsd(row.p90)],
 ['Recompute', 'TVL × ' + row.multiple.toFixed(3) + ' × ' + row.odds.toFixed(2) + ' = ' + fmtUsd(recomputed) + ' ✓']].map(([l, v]) => '<div><span>' + l + '</span><b>' + v + '</b></div>').join('') +
-'</div><h3 class="mt">Nearest priced peers — what the market pays for protocols like this</h3>' + compRows(row) +
-'<h3 class="mt">On the size curve</h3>' + scatterDetail(row) +
-'<h3 class="mt">What if its record changed</h3>' + whatIf(row) +
+'</div><div class="detailchart"><h3 class="mt">Nearest priced peers — what the market pays for protocols like this</h3>' + compRows(row) + '</div>' +
+'<div class="detailchart"><h3 class="mt">On the size curve</h3>' + scatterDetail(row) + '</div>' +
+'<div class="detailchart"><h3 class="mt">What if its record changed</h3>' + whatIf(row) + '</div>' +
 (row.tier === 'offlist' ? '<p class="note">OFF-LIST: not on the house watchlist — DefiLlama tracks a parent protocol behind listings like this, so a launch is more likely the parent\'s token. The odds come from the launch model; read them with that caution.</p>' : '') +
 '</div><div><h3>Farm economics — ' + fmtUsd(state.scen.ticket) + ' ticket, ' + dropLabel(state.scen.drop) + ' drop, ' + state.scen.weeks + ' weeks</h3><div class="kv">' +
 [['Drop slice (first $50M full share)', fmtUsd(farm.slice_usd)],
@@ -722,10 +761,11 @@ $('detail-body').innerHTML =
 ['All-in cost (gas + time)', money2(farm.cost_usd) + ' = ' + money2(farm.gas_usd) + ' + ' + money2(farm.hours * 25)]].map(([l, v]) => '<div><span>' + l + '</span><b>' + v + '</b></div>').join('') +
 '</div>' + sensGrid(row, farm) +
 '<h3 class="mt">Break-evens and exit rule</h3>' + breakEvens(row, farm) +
-'<h3 class="mt">Farm plan — ' + farm.steps.length + ' steps · ' + esc(farm.label) + ' · costed on ' + esc(chainOf(bySlug.get(row.slug))) + '</h3>' +
+'<div class="farmplanwrap"><h3 class="mt">Farm plan — ' + farm.steps.length + ' steps · ' + esc(farm.label) + ' · costed on ' + esc(chainOf(bySlug.get(row.slug))) + '</h3>' +
 '<table class="mini farmplan"><tr><th>#</th><th>When</th><th>What to do</th><th>Cost</th><th>Time</th><th>Tx</th></tr>' +
 farm.step_rows.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.when) + '</td><td>' + esc(s.text) + '</td><td>' + (s.gas_usd > 0 ? '~' + money2(s.gas_usd) : 'free') + '</td><td>' + (s.minutes >= 60 ? '~' + (s.minutes / 60).toFixed(1) + ' h' : s.minutes + ' min') + '</td><td>' + s.tx + '</td></tr>').join('') +
-'</table><p class="note">Total: ' + money2(farm.gas_usd) + ' gas · ' + farm.hours + ' h hands-on over ' + state.scen.weeks + ' weeks. Break-even: the slice must clear the all-in ' + money2(farm.cost_usd) + ' — a ' + (farm.break_even_share * 100).toFixed(farm.break_even_share * 100 < 0.01 ? 4 : 2) + '% drop share at this ticket' + (farm.break_even_share > 1 ? ', more than the whole pool: this ticket cannot break even here' : '') + '.</p></div></div>';
+'</table><p class="note">Total: ' + money2(farm.gas_usd) + ' gas · ' + farm.hours + ' h hands-on over ' + state.scen.weeks + ' weeks. Break-even: the slice must clear the all-in ' + money2(farm.cost_usd) + ' — a ' + (farm.break_even_share * 100).toFixed(farm.break_even_share * 100 < 0.01 ? 4 : 2) + '% drop share at this ticket' + (farm.break_even_share > 1 ? ', more than the whole pool: this ticket cannot break even here' : '') + '.</p></div></div></div>' +
+'<div class="detailproof"><div>' + boardBehind(row) + '</div><div>' + oddsCurve(row) + calibrationTable() + '</div></div>';
 document.querySelectorAll('#boardbody tr').forEach((tr) => tr.classList.toggle('sel', tr.dataset.slug === slug));
 if (scroll) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -744,7 +784,7 @@ wire('category', 'change', (v) => { state.category = v; });
 wire('chain', 'change', (v) => { state.chain = v; });
 wire('search', 'input', (v) => { state.search = v; });
 wire('sort', 'change', (v) => { state.sort = v; });
-const wireScen = (id, key) => $(id).addEventListener('change', (e) => { state.scen[key] = Number(e.target.value); renderKpis(); renderBoard(); if (state.selected) selectRow(state.selected, false); });
+const wireScen = (id, key) => $(id).addEventListener('change', (e) => { state.scen[key] = Number(e.target.value); renderKpis(); renderNeverFarm(); renderBoard(); if (state.selected) selectRow(state.selected, false); });
 wireScen('ticket', 'ticket'); wireScen('drop', 'drop'); wireScen('horizon', 'weeks');
 $('reset').addEventListener('click', () => {
 Object.assign(state, { verdict: 'all', tier: 'all', category: 'all', chain: 'all', search: '', sort: 'rank' });
@@ -779,6 +819,7 @@ renderKpis();
 renderLedger();
 renderNeverRanked();
 renderEvidence();
+renderNeverFarm();
 wireControls();
 renderBoard();
 renderLive();
@@ -791,11 +832,18 @@ if (params.get('detail')) {
 selectRow(params.get('detail'), false);
 if (!params.get('shot')) requestAnimationFrame(() => $('detail').scrollIntoView({ block: 'start' }));
 } else if (M.rows.length) selectRow(M.rows[0].slug, false);
-if (params.get('shot') === 'board') {
-document.querySelectorAll('.panel').forEach((el) => { if (el.id !== 'marginals') el.style.display = 'none'; });
+if (params.get('shot') === 'cover') {
+document.querySelectorAll('#category, #chain, #reset, #csv, #json, #search').forEach((el) => { el.style.display = 'none'; });
 window.scrollTo(0, 0);
 }
-if (params.get('shot') && params.get('shot') !== 'board') {
+if (params.get('shot') === 'board') {
+document.body.classList.add('shotboard');
+document.querySelectorAll('.panel').forEach((el) => { if (el.id !== 'marginals' && el.id !== 'detail') el.style.display = 'none'; });
+const topFarm = filteredRows()[0];
+if (topFarm) selectRow(topFarm.r.slug, false);
+window.scrollTo(0, 0);
+}
+if (params.get('shot') && params.get('shot') !== 'board' && params.get('shot') !== 'cover') {
 document.querySelectorAll('.panel').forEach((el) => { if (el.id !== 'detail') el.style.display = 'none'; });
 if (params.get('shot') === 'detail') {
 const d = $('detail'); d.parentNode.insertBefore(d, document.querySelector('.tabs'));

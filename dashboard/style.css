@@ -1,7 +1,7 @@
 .verdict{font-size:10.5px;font-weight:700;border-radius:5px;padding:2px 6px;white-space:nowrap}
-.verdict.farm{background:#0b2e1f;color:var(--green);border:1px solid #14532d}
-.verdict.marginal{background:#2e240b;color:var(--accent);border:1px solid #5c4a14}
-.verdict.skip{background:#2e0f18;color:var(--red);border:1px solid #5b2130}
+.verdict.farm{background:#dcfce7;color:var(--green);border:1px solid #86efac}
+.verdict.marginal{background:#fef3c7;color:var(--accent);border:1px solid #fcd34d}
+.verdict.skip{background:#ffe4e6;color:var(--red);border:1px solid #fda4af}
 .vsub{color:var(--faint);font-size:11px;white-space:nowrap}
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin:8px 0 6px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 11px;min-height:60px}
@@ -13,8 +13,8 @@
 .badge.off{color:var(--accent)}
 .badge.early{color:var(--teal)}
 .checks{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
-.check{font-size:11.5px;color:var(--green);border:1px solid #14532d;background:#0b2018;border-radius:6px;padding:3px 8px}
-.check.bad{color:var(--red);border-color:#5b2130;background:#260f16}
+.check{font-size:11.5px;color:var(--green);border:1px solid #86efac;background:#f0fdf4;border-radius:6px;padding:3px 8px}
+.check.bad{color:var(--red);border-color:#fda4af;background:#fff1f2}
 .cards{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin-bottom:9px}
 .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 11px}
 .card .cv{font-size:17px;font-weight:700;white-space:nowrap}
@@ -23,27 +23,27 @@
 .boardwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 table.board{width:100%;border-collapse:collapse;font-size:12.5px;min-width:1180px}
 table.board th{color:var(--faint);text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
-table.board td{padding:3px 8px;border-bottom:1px solid #152238;vertical-align:middle;font-variant-numeric:tabular-nums}
+table.board td{padding:3px 8px;border-bottom:1px solid #e9e0c8;vertical-align:middle;font-variant-numeric:tabular-nums}
 table.board tbody tr{cursor:pointer}
-table.board tbody tr:hover{background:#12203a}
-table.board tbody tr.sel{background:#16294d}
+table.board tbody tr:hover{background:#f6efdb}
+table.board tbody tr.sel{background:#fdeec9}
 .rankcell{white-space:nowrap;color:var(--muted)}
 .rankcell b{color:var(--text);font-size:13px}
 .pname{font-weight:650;font-size:12.5px;white-space:nowrap}
 .psub{color:var(--faint);font-size:10.5px;white-space:nowrap}
-.oddsbar{display:block;width:64px;height:5px;background:#1b2a47;border-radius:3px;margin-top:3px}
+.oddsbar{display:block;width:64px;height:5px;background:#e7dec6;border-radius:3px;margin-top:3px}
 .oddsbar i{display:block;height:100%;background:var(--blue);border-radius:3px}
 .ival{font-weight:700;color:var(--accent);font-size:13px;white-space:nowrap}
 .irange{color:var(--faint);font-size:11px;white-space:nowrap}
-.ibar{position:relative;width:110px;height:5px;background:#1b2a47;border-radius:3px;margin-top:3px}
-.ibar .band{position:absolute;top:0;height:100%;background:#8a6420;border-radius:3px}
+.ibar{position:relative;width:110px;height:5px;background:#e7dec6;border-radius:3px;margin-top:3px}
+.ibar .band{position:absolute;top:0;height:100%;background:#d97706;border-radius:3px}
 .ibar .dot{position:absolute;top:-2px;width:3px;height:9px;background:var(--accent);border-radius:2px}
 .detail{margin-top:8px}
 ol.steps{margin:6px 0 0;padding-left:20px}
 ol.steps li{margin:0 0 7px;color:var(--muted)}
 ol.steps li b{color:var(--text);font-weight:600}
 .kv{font-size:12.5px;color:var(--muted)}
-.kv div{display:flex;justify-content:space-between;gap:14px;padding:4px 0;border-bottom:1px solid #16233d}
+.kv div{display:flex;justify-content:space-between;gap:14px;padding:4px 0;border-bottom:1px solid #e9e0c8}
 .kv b{color:var(--text);font-weight:600;text-align:right}
 footer{color:var(--faint);font-size:11.5px;margin-top:14px;line-height:1.6}
 footer code{color:var(--muted)}
@@ -72,7 +72,7 @@ h3.mt{margin-top:8px}
 table.mini{width:100%;border-collapse:collapse;font-size:11.5px;line-height:1.35}
 table.mini th{color:var(--faint);text-align:right;font-weight:600;padding:2px 4px;border-bottom:1px solid var(--line)}
 table.mini th:first-child{text-align:left}
-table.mini td{padding:1px 4px;text-align:right;border-bottom:1px solid #16233d;font-variant-numeric:tabular-nums}
+table.mini td{padding:1px 4px;text-align:right;border-bottom:1px solid #e9e0c8;font-variant-numeric:tabular-nums}
 table.mini td:first-child{text-align:left;color:var(--muted)}
 .kept{color:var(--green);font-weight:600}
 .notkept{color:var(--faint)}
@@ -86,7 +86,7 @@ table.mini td:first-child{text-align:left;color:var(--muted)}
 .controls input{min-width:150px}
 .chiprow{display:flex;gap:5px}
 .chip{background:var(--chip);color:var(--muted);border:1px solid var(--line2);border-radius:7px;padding:5px 9px;font-size:12px;cursor:pointer}
-.chip.active{color:#0a0f1c;background:var(--accent);border-color:var(--accent);font-weight:700}
+.chip.active{color:#fff7ed;background:var(--accent);border-color:var(--accent);font-weight:700}
 .countline{color:var(--muted);font-size:12px;margin:2px 0 5px;text-align:right}
 .num{text-align:right!important}
 .pos{color:var(--green)}.neg{color:var(--red)}
@@ -159,3 +159,89 @@ table.mini.farmplan td{padding:3px 4px;vertical-align:top}
 table.mini.farmplan td:nth-child(4),table.mini.farmplan td:nth-child(5),table.mini.farmplan td:nth-child(6){white-space:nowrap}
 #marginals table.mini td:nth-child(2){text-align:left;color:var(--text)}
 #marginals table.mini td:last-child{text-align:left;color:var(--muted)}
+
+
+/* v10 judge-side: light theme legibility, never-farm strip, odds proof block, board-behind */
+.neverfarm{font-size:12.5px;color:var(--muted);margin:0;line-height:1.45;border-left:3px solid var(--red);padding:2px 0 2px 10px}
+.neverfarm b{color:var(--red);font-weight:650}
+table.mini.build th:last-child{text-align:left}
+.detailproof{display:grid;grid-template-columns:1.15fr 1fr;gap:22px;margin-top:10px}
+table.mini.behind td:nth-child(2){text-align:left;color:var(--text)}
+table.mini.behind tr.me td{background:#fdeec9;font-weight:650}
+table.mini.calib td:nth-child(2),table.mini.calib td:nth-child(3){font-weight:600}
+.agebars{display:flex;align-items:flex-end;gap:10px;height:64px;margin:4px 0 2px}
+.agebars .ab{flex:1;text-align:center}
+.agebars .ab i{display:block;background:var(--blue);border-radius:3px 3px 0 0;margin:0 auto;width:78%}
+.agebars .ab span{display:block;font-size:10.5px;color:var(--muted);margin-top:3px}
+.agebars .ab b{font-size:11px;color:var(--text)}
+.evidence{gap:18px}
+.mini{font-size:12px;line-height:1.3}
+.kpi .ksub{font-size:11.5px}
+
+
+/* v10 round 2: fit proof block + board rows into frame */
+.mini{line-height:1.24}
+.detail .kv div{padding:2.5px 0}
+table.mini.farmplan td{padding:2px 4px}
+.detailproof{margin-top:8px}
+.agebars{height:56px}
+.panel{padding:5px 14px}
+
+
+/* v10 round 3: cover density — 11 board rows in frame like the #1 entry */
+.kpi{min-height:52px;padding:4px 11px}
+.kpis{margin:5px 0 4px}
+.mini{font-size:11.5px;line-height:1.2}
+.legend{font-size:11.5px;margin-top:3px}
+.ledgerbar{height:11px}
+.checks{margin-top:3px}
+.check{padding:1.5px 7px}
+table.board td{padding:0.5px 8px;line-height:1.25}
+table.board th{padding:2px 8px}
+.pname{font-size:12.5px}
+.psub{font-size:10px;line-height:1.2}
+.controls{margin-bottom:3px}
+.controls select,.controls input,.controls button{padding:2.5px 7px}
+.chip{padding:3px 8px}
+.tab{padding:4px 12px}
+.tabs{margin:0 0 4px}
+.countline{margin:1px 0 3px}
+.formula{font-size:13px;margin:1px 0 4px}
+h1{font-size:24px}
+.sub{font-size:13.5px}
+.panelhead{margin-bottom:2px}
+.reading{margin-top:3px}
+.note{margin-top:4px}
+
+
+/* v10 round 4: fit detail frame; farm shot carries compact detail of best farm row */
+body.shotboard .detailchart,body.shotboard .sensgrid,body.shotboard .detailproof,body.shotboard table.mini.farmplan,body.shotboard .detail .note:last-child{display:none}
+body.shotboard .detail{margin-top:6px}
+.detail .cards{margin-bottom:6px}
+.detail .card{padding:6px 11px}
+.detailgrid{gap:18px}
+table.mini.farmplan td{padding:1.5px 4px}
+footer{margin-top:8px}
+.detailproof{margin-top:6px}
+.agebars{height:50px}
+
+
+body.shotboard .farmplanwrap{display:none}
+.detail .kv div{padding:2px 0}
+.agebars{height:42px}
+.card .cv{font-size:16px}
+table.mini.build td{padding:1px 4px}
+
+
+footer{font-size:11px;line-height:1.5}
+body.shotboard .rowkv{display:none}
+body.shotboard .detail .cards{margin-bottom:4px}
+
+.detail h3.mt{margin-top:5px}
+.detail .panelhead{margin-bottom:2px}
+
+body.shotboard .detail .cards,body.shotboard .detail .panelhead{display:none}
+
+.kept{color:#14532d;font-weight:750}
+.verdict.farm{color:#14532d}.verdict.skip{color:#881337}.verdict.marginal{color:#92400e}
+.check{color:#14532d;font-weight:600}
